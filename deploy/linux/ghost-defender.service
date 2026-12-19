@@ -1,0 +1,19 @@
+[Unit]
+Description=GHOST DEFENDER Kernel-Assisted Cybersecurity Shield
+After=network.target local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/ghost-defender --config /etc/ghost-defender/ghost-defender.toml protect
+Restart=always
+RestartSec=3
+User=root
+RuntimeDirectory=ghost-defender
+StateDirectory=ghost-defender
+NoNewPrivileges=no
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_BPF CAP_PERFMON CAP_KILL CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+ProtectSystem=full
+PrivateTmp=false
+
+[Install]
+WantedBy=multi-user.target

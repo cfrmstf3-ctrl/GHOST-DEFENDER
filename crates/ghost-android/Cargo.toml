@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "ghost-android"
+version = "0.2.0"
+edition = "2021"
+description = "GHOST DEFENDER Android NDK / JNI Native Cybersecurity Core (aarch64-linux-android)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ghost-common = { path = "../ghost-common" }
+ghost-engine = { path = "../ghost-engine" }
+serde_json = "1.0"

@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GHOST DEFENDER — Kernel Cybersecurity Command Center</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f1626;
+      --panel-2: #141e33;
+      --border: #1f2e4d;
+      --text: #e6edf7;
+      --muted: #8b9bb8;
+      --cyan: #22d3ee;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 15% 0%, #0d1b36 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+    }
+    /* Sidebar */
+    aside {
+      width: 240px;
+      background: rgba(15, 22, 38, 0.96);
+      border-right: 1px solid var(--border);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .shield-icon {
+      width: 34px; height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--cyan), #2563eb);
+      display: grid; place-items: center;
+      font-weight: 800; color: #04101e; font-size: 17px;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.35);
+    }
+    .brand h1 { font-size: 15px; letter-spacing: 0.8px; }
+    .brand span { font-size: 11px; color: var(--cyan); display: block; }
+    .nav-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-radius: 8px;
+      text-align: left;
+      cursor: pointer;
+      font-size: 13px;
+      transition: all 0.15s ease;
+    }
+    .nav-btn:hover, .nav-btn.active {
+      background: var(--panel-2);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .nav-btn.active { border-left: 3px solid var(--cyan); color: var(--cyan); }
+    .conn-pill {
+      margin-top: auto;
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .dot {
+      display: inline-block; width: 8px; height: 8px;
+      border-radius: 50%; margin-right: 6px;
+      background: var(--amber);
+    }
+    .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+    /* Main Content */
+    main { flex: 1; padding: 24px 28px; overflow-y: auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 22px; flex-wrap: wrap; gap: 12px;
+    }
+    header h2 { font-size: 20px; font-weight: 600; }
+    header p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .actions { display: flex; gap: 10px; }
+    .btn {
+      padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--text); cursor: pointer;
+      font-size: 12px; font-weight: 600; transition: 0.15s;
+    }
+    .btn:hover { border-color: var(--cyan); }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+    }
+    .btn-danger.isolated {
+      background: var(--red); color: #fff; border-color: var(--red);
+      box-shadow: 0 0 16px rgba(239, 68, 68, 0.5);
+    }
+
+    /* Grid Cards */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 8px;
+    }
+    .card-title { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+    .badge {
+      font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.15); color: var(--green);
+    }
+    .badge.warn { background: rgba(245, 158, 11, 0.16); color: var(--amber); }
+    .badge.crit { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+    .metric { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+    .sub { font-size: 12px; color: var(--muted); }
+
+    /* Sections */
+    .section { display: none; }
+    .section.active { display: block; }
+    .panel-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .panel-box h3 { font-size: 14px; margin-bottom: 12px; color: var(--cyan); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    input[type="text"] {
+      flex: 1; min-width: 240px;
+      background: #0a101d; border: 1px solid var(--border);
+      color: var(--text); padding: 9px 12px; border-radius: 8px; font-size: 13px;
+    }
+    input[type="text"]:focus { outline: none; border-color: var(--cyan); }
+    .result-box {
+      background: #0a101d; border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px; font-family: Consolas, monospace;
+      font-size: 12px; white-space: pre-wrap; color: #cbd5e1;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 11px; }
+    .empty { color: var(--muted); font-size: 13px; padding: 14px 0; }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <div class="shield-icon">G</div>
+      <div>
+        <h1>GHOST DEFENDER</h1>
+        <span>Ring-0 EDR & Shield v0.2</span>
+      </div>
+    </div>
+
+    <button class="nav-btn active" onclick="showTab('overview', this)">Genel Kalkan Durumu</button>
+    <button class="nav-btn" onclick="showTab('netintel', this)">DNS DGA & JA3/JA4 Laboratuvarı</button>
+    <button class="nav-btn" onclick="showTab('persistence', this)">Kalıcılık (Persistence) İzleyici</button>
+    <button class="nav-btn" onclick="showTab('forensics', this)">Adli Olay Günlüğü (SQLite)</button>
+    <button class="nav-btn" onclick="showTab('quarantine', this)">AES-256-GCM Karantina</button>
+
+    <div class="conn-pill">
+      <div><span id="connDot" class="dot"></span><strong id="connText">Bağlanıyor...</strong></div>
+      <div id="connSub" style="color:var(--muted); margin-top:4px;">127.0.0.1:7878</div>
+    </div>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <h2>Siber Güvenlik Komuta Merkezi</h2>
+        <p id="platformLine">Windows / Linux Hibrit Çekirdek Kalkanı — 4 Katmanlı Tespit Motoru</p>
+      </div>
+      <div class="actions">
+        <button class="btn" onclick="refreshAll()">Yenile</button>
+        <button id="isolateBtn" class="btn btn-danger" onclick="toggleIsolation()">Acil Ağ İzolasyonu: KAPALI</button>
+      </div>
+    </header>
+
+    <!-- OVERVIEW TAB -->
+    <section id="tab-overview" class="section active">
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Çekirdek Kalkanı (Ring 0)</span>
+            <span id="ring0Badge" class="badge warn">USER-MODE</span>
+          </div>
+          <div id="osMetric" class="metric">Windows / Linux</div>
+          <div id="kernelDetail" class="sub">Minifilter + WFP / eBPF LSM + fanotify</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Canary & Rollback Kalkanı</span>
+            <span class="badge">AKTİF</span>
+          </div>
+          <div class="metric">3x Tuzak + Gölge</div>
+          <div class="sub">Mikrosaniye dondurma + otomatik dosya geri alma</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">4 Katmanlı Tespit</span>
+            <span class="badge">AKTİF</span>
+          </div>
+          <div class="metric">Bloom + ML</div>
+          <div class="sub">SHA256 | YARA-Style | goblin PE/ELF | Offline ML</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Kernel & RAM Polis Devriyesi</span>
+            <span class="badge">DEVRİYEDE</span>
+          </div>
+          <div class="metric"><span id="patrolSweeps">0</span> Tarama</div>
+          <div class="sub">RWX shellcode, memfd ELF, gizli rootkit PID & hook bütünlüğü</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Alarmlar & Karantina</span>
+            <span class="badge">SQLITE WAL</span>
+          </div>
+          <div class="metric"><span id="alertCount">0</span> Alarm / <span id="quarantineCount">0</span> Karantina</div>
+          <div class="sub">AES-256-GCM şifreli karantina kasası</div>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <h3>Aktif Koruma Modülleri</h3>
+        <table>
+          <thead>
+            <tr><th>Modül</th><th>Windows Katmanı</th><th>Linux Katmanı</th><th>Durum</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Dosya & Ransomware</td><td>Minifilter Driver + Canary + Rollback</td><td>fanotify + eBPF file_open + Rollback</td><td><span class="badge">KORUMADA</span></td></tr>
+            <tr><td>Süreç & Anti-Tamper</td><td>ETW + ObRegisterCallbacks</td><td>eBPF execve / task_kill / ptrace</td><td><span class="badge">KORUMADA</span></td></tr>
+            <tr><td>Ağ & Şifreli Trafik</td><td>WFP Callout + DNS DGA + JA3/JA4</td><td>eBPF cgroup/connect4 + nftables + JA3</td><td><span class="badge">KORUMADA</span></td></tr>
+            <tr><td>Fileless / Script</td><td>AMSI (PowerShell/JS/VBA)</td><td>eBPF memfd_create + execveat</td><td><span class="badge">KORUMADA</span></td></tr>
+            <tr><td>Kalıcılık (Persistence)</td><td>Startup + Tasks + Registry Run</td><td>systemd + cron + ld.so.preload + ssh</td><td><span class="badge">İZLENİYOR</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- NET INTEL TAB -->
+    <section id="tab-netintel" class="section">
+      <div class="panel-box">
+        <h3>DNS DGA (Domain Generation Algorithm) Entropi Analizi</h3>
+        <div class="row">
+          <input id="dgaInput" type="text" value="xk9q2m1z8a4p.com" placeholder="Alan adı girin (örn. xk9q2m1z8a4p.com veya github.com)" />
+          <button class="btn" onclick="testDga()">DGA Test Et</button>
+        </div>
+        <div id="dgaResult" class="result-box">Test etmek için bir alan adı girip "DGA Test Et" butonuna basın.</div>
+      </div>
+
+      <div class="panel-box">
+        <h3>JA3 / JA4 Şifreli TLS Parmak İzi Kontrolü</h3>
+        <div class="row">
+          <input id="ja3Input" type="text" value="72a589da586844d7f0818ce684948eea" placeholder="JA3 MD5 hash girin (örn. Cobalt Strike: 72a589da586844d7f0818ce684948eea)" />
+          <button class="btn" onclick="testJa3()">JA3 Kontrol Et</button>
+        </div>
+        <div id="ja3Result" class="result-box">Cobalt Strike, Metasploit, Sliver ve TrickBot TLS parmak izlerini şifre çözmeden yakalar.</div>
+      </div>
+    </section>
+
+    <!-- PERSISTENCE TAB -->
+    <section id="tab-persistence" class="section">
+      <div class="panel-box">
+        <h3>İzlenen Kalıcılık (Persistence) Noktaları & Bütünlük Baseline</h3>
+        <div id="persistenceList" class="result-box">Daemon çalışırken aktif işletim sisteminin tüm kalıcılık noktaları burada listelenir.</div>
+      </div>
+    </section>
+
+    <!-- FORENSICS TAB -->
+    <section id="tab-forensics" class="section">
+      <div class="panel-box">
+        <h3>SQLite Adli Olay Günlüğü (Son 50 Alarm)</h3>
+        <table>
+          <thead>
+            <tr><th>Zaman</th><th>Seviye</th><th>Kural</th><th>Başlık</th><th>PID</th><th>Aksiyon</th></tr>
+          </thead>
+          <tbody id="alertsTable">
+            <tr><td colspan="6" class="empty">Henüz alarm kaydedilmedi.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- QUARANTINE TAB -->
+    <section id="tab-quarantine" class="section">
+      <div class="panel-box">
+        <h3>AES-256-GCM Şifreli Karantina Kasası</h3>
+        <table>
+          <thead>
+            <tr><th>UUID</th><th>Orijinal Yol</th><th>SHA-256</th><th>Sebep</th><th>Tarih</th></tr>
+          </thead>
+          <tbody id="quarantineTable">
+            <tr><td colspan="5" class="empty">Karantina kasası boş.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API = 'http://127.0.0.1:7878';
+    let daemonOnline = false;
+
+    function showTab(name, btn) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      if (btn) btn.classList.add('active');
+    }
+
+    function setConnection(online, detail) {
+      daemonOnline = online;
+      const dot = document.getElementById('connDot');
+      const txt = document.getElementById('connText');
+      const sub = document.getElementById('connSub');
+      if (online) {
+        dot.classList.add('live');
+        txt.textContent = 'Daemon Bağlı (Canlı)';
+        sub.textContent = detail || '127.0.0.1:7878';
+      } else {
+        dot.classList.remove('live');
+        txt.textContent = 'Çevrimdışı Önizleme';
+        sub.textContent = 'ghost-defender protect çalıştırın';
+      }
+    }
+
+    async function refreshAll() {
+      try {
+        const res = await fetch(API + '/api/status');
+        const st = await res.json();
+        setConnection(true, st.os + ' • v' + st.version);
+
+        document.getElementById('osMetric').textContent = st.os;
+        document.getElementById('kernelDetail').textContent = st.kernel_detail;
+        document.getElementById('alertCount').textContent = st.alert_count;
+        document.getElementById('quarantineCount').textContent = st.quarantine_count;
+        document.getElementById('patrolSweeps').textContent = st.patrol_sweeps ?? 0;
+
+        const r0 = document.getElementById('ring0Badge');
+        if (st.kernel_connected) {
+          r0.textContent = 'RING-0 AKTİF';
+          r0.className = 'badge';
+        } else {
+          r0.textContent = 'USER-MODE EDR';
+          r0.className = 'badge warn';
+        }
+
+        const isoBtn = document.getElementById('isolateBtn');
+        if (st.host_isolated) {
+          isoBtn.textContent = 'Acil Ağ İzolasyonu: AÇIK';
+          isoBtn.classList.add('isolated');
+        } else {
+          isoBtn.textContent = 'Acil Ağ İzolasyonu: KAPALI';
+          isoBtn.classList.remove('isolated');
+        }
+
+        document.getElementById('persistenceList').textContent =
+          (st.persistence_targets || []).map(t => '• ' + t).join('\n') || 'Kalıcılık hedefi bulunamadı.';
+
+        // Load alerts
+        const aRes = await fetch(API + '/api/alerts');
+        const aData = await aRes.json();
+        const tbody = document.getElementById('alertsTable');
+        if (aData.alerts && aData.alerts.length) {
+          tbody.innerHTML = aData.alerts.map(a => `
+            <tr>
+              <td>${a.timestamp.slice(0, 19).replace('T', ' ')}</td>
+              <td><span class="badge ${a.severity === 'Critical' ? 'crit' : 'warn'}">${a.severity}</span></td>
+              <td>${a.rule_id}</td>
+              <td>${a.title}</td>
+              <td>${a.pid ?? '-'}</td>
+              <td>${a.action_taken}</td>
+            </tr>`).join('');
+        }
+
+        // Load quarantine
+        const qRes = await fetch(API + '/api/quarantine');
+        const qData = await qRes.json();
+        const qbody = document.getElementById('quarantineTable');
+        if (qData.items && qData.items.length) {
+          qbody.innerHTML = qData.items.map(q => `
+            <tr>
+              <td>${q.id}</td>
+              <td>${q.original_path}</td>
+              <td>${q.sha256.slice(0, 16)}...</td>
+              <td>${q.reason}</td>
+              <td>${q.quarantined_at.slice(0, 19).replace('T', ' ')}</td>
+            </tr>`).join('');
+        }
+      } catch (_) {
+        setConnection(false);
+      }
+    }
+
+    async function toggleIsolation() {
+      if (!daemonOnline) {
+        alert('Önce "ghost-defender protect" servisini başlatın.');
+        return;
+      }
+      await fetch(API + '/api/isolate/toggle', { method: 'POST' });
+      refreshAll();
+    }
+
+    // Local fallback DGA calculator when daemon is offline so user can test immediately
+    function localDgaCalc(domain) {
+      const clean = domain.trim().toLowerCase();
+      const parts = clean.split('.');
+      const label = parts.length >= 2 ? parts[parts.length - 2] : clean;
+      const counts = {};
+      for (const ch of label) counts[ch] = (counts[ch] || 0) + 1;
+      let ent = 0;
+      for (const c of Object.values(counts)) {
+        const p = c / label.length;
+        ent -= p * Math.log2(p);
+      }
+      const digits = (label.match(/[0-9]/g) || []).length / Math.max(1, label.length);
+      let score = 0;
+      if (label.length >= 10) score += 0.2;
+      if (ent >= 3.35) score += Math.min(0.45, (ent - 3.1) * 0.45);
+      if (digits >= 0.2) score += 0.25;
+      return { domain: clean, entropy: +ent.toFixed(2), digit_ratio: +digits.toFixed(2), dga_score: +Math.min(1, score).toFixed(2), is_dga: score >= 0.65 };
+    }
+
+    async function testDga() {
+      const domain = document.getElementById('dgaInput').value.trim();
+      const box = document.getElementById('dgaResult');
+      try {
+        if (daemonOnline) {
+          const r = await fetch(API + '/api/dga?domain=' + encodeURIComponent(domain));
+          box.textContent = JSON.stringify(await r.json(), null, 2);
+          return;
+        }
+      } catch (_) {}
+      box.textContent = JSON.stringify(localDgaCalc(domain), null, 2) + '\n(Yerel hesaplama — canlı daemon bağlı değil)';
+    }
+
+    async function testJa3() {
+      const hash = document.getElementById('ja3Input').value.trim().toLowerCase();
+      const box = document.getElementById('ja3Result');
+      try {
+        if (daemonOnline) {
+          const r = await fetch(API + '/api/ja3?hash=' + encodeURIComponent(hash));
+          box.textContent = JSON.stringify(await r.json(), null, 2);
+          return;
+        }
+      } catch (_) {}
+      const known = {
+        '72a589da586844d7f0818ce684948eea': 'Cobalt Strike Beacon (Default Java/WinINet TLS)',
+        'a0e9f5d64349fb13191bc781f81f42e1': 'Metasploit Meterpreter Reverse HTTPS',
+        '4d7a28d6f2263ed61de88ca66eb011e3': 'Sliver C2 Go TLS Implant'
+      };
+      box.textContent = JSON.stringify({ ja3: hash, malicious: !!known[hash], match_title: known[hash] || null }, null, 2);
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 5000);
+  </script>
+</body>
+</html>

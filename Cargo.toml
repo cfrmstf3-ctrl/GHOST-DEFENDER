@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ghost-common",
+    "crates/ghost-engine",
+    "crates/ghost-platform",
+    "crates/ghost-daemon",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+sha2 = "0.10"
+hex = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "2.0"
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+tokio = { version = "1.40", features = ["full"] }
+walkdir = "2.5"
+notify = "6.1"
+sysinfo = "0.31"
+uuid = { version = "1.10", features = ["v4", "serde"] }
+
+# Enterprise Detection, Crypto, Perf & Forensics Crates
+goblin = "0.9"
+memmap2 = "0.9"
+rayon = "1.10"
+aes-gcm = "0.10"
+rand = "0.8"
+ed25519-dalek = { version = "2.1", features = ["rand_core"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+zip = { version = "2.2", default-features = false, features = ["deflate"] }

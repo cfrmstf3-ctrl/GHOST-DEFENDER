@@ -1,0 +1,36 @@
+6698 SAYILI KİŞİSEL VERİLERİN KORUNMASI KANUNU (KVKK) KAPSAMINDA
+GHOST DEFENDER AYDINLATMA METNİ
+
+Sürüm: 1.1.0 | Yürürlük Tarihi: 2026
+
+1. VERİ SORUMLUSU VE AMAÇ
+Ghost Defender Security ("Veri Sorumlusu") olarak, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") uyarınca kullanıcılarımızın gizliliğine ve veri güvenliğine en üst düzeyde önem veriyoruz. İşbu Aydınlatma Metni, GHOST DEFENDER uç nokta güvenlik yazılımının (Windows, Linux ve Android sürümleri) çalışması sırasında işlenen teknik veriler hakkında sizi bilgilendirmek amacıyla hazırlanmıştır.
+
+2. YEREL-ÖNCELİKLİ (LOCAL-FIRST) İŞLEME İLKESİ
+GHOST DEFENDER, varsayılan olarak %100 yerel (offline / cihaz içi) çalışır:
+• Tarama, davranışsal analiz (EDR), yapay zeka/ML risk skorlama, RAM devriyesi ve karantina işlemleri tamamen kullanıcının kendi cihazında gerçekleştirilir.
+• Kullanıcı dosyalarının içeriği, belgeler, fotoğraflar, tarayıcı şifreleri veya kişisel yazışmalar hiçbir koşulda üçüncü taraf sunuculara veya buluta gönderilmez.
+
+3. İŞLENEN VERİ KATEGORİLERİ
+Güvenlik kalkanının görevini yerine getirebilmesi için yalnızca cihaz içinde (yerel SQLite adli günlüğünde) aşağıdaki teknik veriler işlenir:
+• Sistem & Süreç Verileri: Çalışan süreç adları, PID/PPID değerleri, ikili dosya yolları ve maskelenmiş komut satırı argümanları.
+• Dosya Meta Verileri: Taranan dosyaların SHA-256 kriptografik özetleri (hash), boyut, değiştirilme zamanı (mtime) ve Shannon entropi değeri.
+• Ağ Güvenliği Verileri: Şüpheli bulunan uzak IP/port bilgileri, DGA entropi skorları ve şifreli TLS JA3/JA4 el sıkışma parmak izleri (trafik içeriği çözülmez).
+• Karantina Kayıtları: Tehdit olarak izole edilen dosyaların orijinal yolu ve AES-256-GCM şifreli kasa kayıtları.
+
+4. OTOMATİK PII / ŞİFRE MASKELEME GÜVENCESİ
+GHOST DEFENDER yerleşik PrivacySanitizer motoru sayesinde, süreç komut satırlarında geçebilecek parola, API anahtarı ve erişim belirteçlerini (--password, --token, API_KEY=, Authorization:, Bearer vb.) yerel günlüğe yazmadan önce otomatik olarak "***" şeklinde maskeler.
+
+5. HUKUKİ SEBEPLER (KVKK MADDE 5/2)
+Teknik güvenlik verileri, KVKK Madde 5/2-(ç) (hukuki yükümlülüğün yerine getirilmesi) ve Madde 5/2-(f) (ilgili kişinin temel hak ve özgürlüklerine zarar vermemek kaydıyla bilgi ve sistem güvenliğinin sağlanmasına yönelik meşru menfaat) hukuki sebeplerine dayanılarak cihaz içinde işlenir.
+
+6. VERİ AKTARIMI
+GHOST DEFENDER varsayılan yapılandırmada yurt içine veya yurt dışına herhangi bir kişisel veri aktarımı YAPMAZ. Açık kaynak tehdit istihbaratı veritabanı (Abuse.ch, LOLDrivers, Emerging Threats) yazılımın içine gömülü olarak gelir ve çevrimdışı çalışır.
+
+7. VERİ SAKLAMA SÜRESİ VE İMHA
+• Yerel SQLite adli olay günlüğü kayıtları veri minimizasyonu ilkesi gereği en fazla 30 gün saklanır ve süresi dolan kayıtlar otomatik olarak silinir.
+• Karantina kasasındaki dosyalar kullanıcı tarafından dilediği an "Geri Yükle" veya "Kalıcı Sil" seçeneğiyle yönetilebilir.
+• Yazılım kaldırıldığında (Uninstall) kullanıcı isterse tüm yerel günlük ve yapılandırma verilerini cihazından kalıcı olarak silebilir.
+
+8. İLGİLİ KİŞİNİN KVKK MADDE 11 KAPSAMINDAKİ HAKLARI
+KVKK'nın 11. maddesi uyarınca kullanıcılar; verilerinin işlenip işlenmediğini öğrenme, işlenmişse bilgi talep etme, işlenme amacını öğrenme, eksik veya yanlış işlenmiş verilerin düzeltilmesini veya silinmesini isteme ve kanuna aykırı işleme sebebiyle zarara uğraması hâlinde zararın giderilmesini talep etme haklarına sahiptir. Veriler yalnızca kendi cihazınızda tutulduğundan, uygulama içi "Adli Olay Günlüğü", "Karantina Kasası" ve "Ayarlar" ekranlarından tüm yerel verileriniz üzerinde doğrudan ve tam kontrole sahipsiniz.

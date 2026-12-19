@@ -1,0 +1,36 @@
+[package]
+name = "ghost-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ghost-common = { path = "../ghost-common" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+anyhow.workspace = true
+uuid.workspace = true
+walkdir.workspace = true
+goblin.workspace = true
+memmap2.workspace = true
+rayon.workspace = true
+aes-gcm.workspace = true
+rand.workspace = true
+ed25519-dalek.workspace = true
+rusqlite.workspace = true
+sysinfo.workspace = true
+zip.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

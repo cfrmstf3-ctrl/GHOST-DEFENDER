@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GHOST DEFENDER — Kurumsal Çekirdek Destekli Siber Güvenlik Kalkanı</title>
+  <meta name="description" content="Windows, Linux ve Android için Ring-0 çekirdek destekli, 7/24 otonom polis devriyeli, yerel-öncelikli kurumsal siber güvenlik kalkanı ve EDR." />
+  <link rel="icon" type="image/png" href="logo.png" />
+  <style>
+    :root {
+      --bg: #050811;
+      --bg-2: #0a1020;
+      --card: #0e1629;
+      --border: #1c2b4a;
+      --text: #eef3fb;
+      --muted: #8b9bb8;
+      --blue: #38bdf8;
+      --indigo: #2563eb;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% -10%, #102145 0%, var(--bg) 52%);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+    /* Navbar */
+    nav {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(5, 8, 17, 0.84);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 72px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; letter-spacing: 0.6px; }
+    .brand img { width: 38px; height: 38px; border-radius: 8px; }
+    .brand small { display: block; font-size: 11px; color: var(--blue); font-weight: 600; letter-spacing: 0.4px; }
+    .nav-links { display: flex; gap: 26px; font-size: 14px; color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 22px; border-radius: 10px; font-weight: 600; font-size: 14px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      cursor: pointer; transition: all 0.18s ease;
+    }
+    .btn:hover { border-color: var(--blue); transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--blue), var(--indigo));
+      border: none; color: #fff;
+      box-shadow: 0 8px 28px rgba(37, 99, 235, 0.35);
+    }
+    .btn-primary:hover { filter: brightness(1.1); }
+
+    /* Hero */
+    .hero {
+      padding: 88px 0 64px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--blue); font-size: 12px; font-weight: 600;
+      margin-bottom: 22px;
+    }
+    .hero-logo {
+      width: 112px; height: 112px; border-radius: 22px;
+      margin: 0 auto 22px; display: block;
+      box-shadow: 0 0 48px rgba(56, 189, 248, 0.25);
+      border: 1px solid var(--border);
+    }
+    .hero h1 {
+      font-size: clamp(34px, 5vw, 56px);
+      line-height: 1.12; font-weight: 800;
+      letter-spacing: -0.02em; max-width: 880px; margin: 0 auto 18px;
+      background: linear-gradient(180deg, #ffffff 30%, #94b8e8 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      font-size: 17px; color: var(--muted); max-width: 720px; margin: 0 auto 32px;
+    }
+    .hero-cta { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+
+    /* Stats Ribbon */
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px; margin: 48px 0 72px;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 22px; text-align: center;
+    }
+    .stat-val { font-size: 30px; font-weight: 800; color: var(--blue); }
+    .stat-lbl { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+    /* Sections */
+    section { padding: 64px 0; }
+    .sec-head { text-align: center; margin-bottom: 44px; }
+    .sec-head span { color: var(--blue); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.4px; }
+    .sec-head h2 { font-size: 32px; font-weight: 800; margin-top: 6px; }
+    .sec-head p { color: var(--muted); max-width: 640px; margin: 10px auto 0; font-size: 15px; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 20px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 26px; transition: border-color 0.2s;
+    }
+    .card:hover { border-color: rgba(56, 189, 248, 0.55); }
+    .card-tag {
+      display: inline-block; font-size: 11px; font-weight: 700;
+      padding: 4px 10px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14); color: var(--emerald);
+      margin-bottom: 12px;
+    }
+    .card h3 { font-size: 18px; margin-bottom: 10px; }
+    .card p { font-size: 14px; color: var(--muted); }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto; background: var(--card);
+      border: 1px solid var(--border); border-radius: 16px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 15px 18px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: #0b1222; color: var(--blue); font-size: 12px; text-transform: uppercase; letter-spacing: 0.7px; }
+    tr:last-child td { border-bottom: none; }
+
+    /* Interactive Demo */
+    .demo-box {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 28px;
+    }
+    .input-row { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 14px; }
+    input[type="text"] {
+      flex: 1; min-width: 240px; padding: 11px 14px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: #070c18; color: var(--text); font-size: 14px;
+    }
+    input[type="text"]:focus { outline: none; border-color: var(--blue); }
+    .code-out {
+      background: #060a14; border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px; font-family: Consolas, monospace;
+      font-size: 13px; white-space: pre-wrap; color: #cbd5e1;
+    }
+
+    /* Legal Tabs */
+    .tabs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tab-btn {
+      padding: 9px 16px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg-2); color: var(--muted); cursor: pointer; font-weight: 600; font-size: 13px;
+    }
+    .tab-btn.active { border-color: var(--blue); color: var(--blue); background: rgba(56, 189, 248, 0.1); }
+    .legal-doc {
+      background: #060a14; border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px; max-height: 360px; overflow-y: auto;
+      font-size: 13.5px; color: #cbd5e1; white-space: pre-wrap; line-height: 1.7;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 40px 0; margin-top: 40px;
+      text-align: center; color: var(--muted); font-size: 13px;
+    }
+    @media (max-width: 768px) {
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <img src="logo.png" alt="Ghost Defender" />
+        <div>GHOST DEFENDER<small>v1.1.0 • Enterprise Shield</small></div>
+      </a>
+      <div class="nav-links">
+        <a href="#download">İndir</a>
+        <a href="#features">Kalkanlar</a>
+        <a href="#platforms">Platformlar</a>
+        <a href="#fiyatlandirma">Fiyatlandırma</a>
+        <a href="#demo">Canlı DGA/JA3 Lab</a>
+        <a href="#legal">KVKK & Lisans</a>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <button id="btnDefenderGoogle" class="btn" type="button" style="padding:9px 14px;font-size:13px;">Google ile Giriş</button>
+        <a href="#fiyatlandirma" class="btn btn-primary">Satın Al</a>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero container">
+    <div class="pill">● v1.1.0 Yayında — Windows • Linux • Android • 6698 KVKK Uyumlu</div>
+    <img class="hero-logo" src="logo.png" alt="Ghost Defender Shield" />
+    <h1>Çekirdek Destekli, 7/24 Otonom Kurumsal Siber Güvenlik Kalkanı</h1>
+    <p>
+      Rust motoru, Windows C++ WDK Minifilter + WFP, Linux eBPF LSM + fanotify ve Android NDK çekirdeğiyle
+      fidye yazılımlarını, InfoStealer'ları, dosya-dışı RAM saldırılarını ve C2 trafiğini %100 yerel olarak durdurur.
+    </p>
+    <div class="hero-cta">
+      <a href="https://github.com/cfrmstf3-ctrl/GHOST-DEFENDER/releases/download/v1.1.0/GhostDefender-Setup.exe" class="btn btn-primary">Windows İndir (.exe — v1.1.0)</a>
+      <a href="https://github.com/cfrmstf3-ctrl/GHOST-DEFENDER/releases/download/v1.1.0/ghost-defender-linux-v1.1.0.tar.gz" class="btn">Linux İndir (.tar.gz — v1.1.0)</a>
+      <a href="https://github.com/cfrmstf3-ctrl/GHOST-DEFENDER" target="_blank" class="btn">GitHub Kaynak Kodu</a>
+    </div>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-val">3.806+</div>
+        <div class="stat-lbl">Gömülü Gerçek IOC (Abuse.ch + LOLDrivers)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val">7/24</div>
+        <div class="stat-lbl">5 Birimli Otonom RAM & Süreç Polis Devriyesi</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val">0%</div>
+        <div class="stat-lbl">Bulut Telemetrisi — Tamamen Yerel İşleme</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val">10/10</div>
+        <div class="stat-lbl">Doğrulanmış Güvenlik & Anti-Cheat Uyumluluk Testi</div>
+      </div>
+    </div>
+  </header>
+
+  <section id="download" class="container">
+    <div class="sec-head">
+      <span>Resmi Kurulum Paketleri — v1.1.0</span>
+      <h2>İndirme Merkezi (Windows & Linux)</h2>
+      <p>Doğrudan GitHub Releases üzerinden doğrulanmış, %100 yerel çalışan kurulum paketlerini tek tıkla indirin.</p>
+    </div>
+
+    <div class="grid-3" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));">
+      <div class="card" style="border-color: rgba(56, 189, 248, 0.45);">
+        <span class="card-tag" style="background: rgba(56, 189, 248, 0.16); color: var(--blue);">WINDOWS 10 / 11 (x64)</span>
+        <h3>GhostDefender-Setup.exe</h3>
+        <p style="margin-bottom: 16px;">
+          Çok adımlı kurumsal kurulum sihirbazı (EULA + 6698 KVKK onaylı), 100% yerel Rust GUI, 7/24 Polis Devriyesi,
+          3.806+ gömülü IOC, Riot Vanguard Zero-Touch koruması ve Windows Programlar/Kaldırma desteği.
+        </p>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:16px;">
+          Sürüm: <strong>v1.1.0</strong> • Boyut: <strong>~20 MB</strong> • Mimari: <strong>x86_64</strong>
+        </div>
+        <a href="https://github.com/cfrmstf3-ctrl/GHOST-DEFENDER/releases/download/v1.1.0/GhostDefender-Setup.exe" class="btn btn-primary" style="width:100%;">
+          Windows Kurulum Paketini İndir (.exe)
+        </a>
+      </div>
+
+      <div class="card" style="border-color: rgba(16, 185, 129, 0.45);">
+        <span class="card-tag">LINUX (Ubuntu / Debian / Arch / Fedora)</span>
+        <h3>ghost-defender-linux-v1.1.0.tar.gz</h3>
+        <p style="margin-bottom: 12px;">
+          Otomatik <code>install-linux.sh</code> kurulum betiği, Rust çekirdek motoru + yerel GUI,
+          eBPF LSM çekirdek kalkanı (<code>execve</code>, <code>ptrace</code>, <code>memfd_create</code>, <code>cgroup/connect4</code>),
+          <code>fanotify</code>, <code>nftables</code> ve <code>systemd</code> servisi.
+        </p>
+        <div class="code-out" style="margin-bottom:14px; font-size:11.5px;">tar -xzf ghost-defender-linux-v1.1.0.tar.gz && chmod +x scripts/install-linux.sh && ./scripts/install-linux.sh</div>
+        <a href="https://github.com/cfrmstf3-ctrl/GHOST-DEFENDER/releases/download/v1.1.0/ghost-defender-linux-v1.1.0.tar.gz" class="btn" style="width:100%; border-color: var(--emerald); color: var(--emerald);">
+          Linux Kurulum Paketini İndir (.tar.gz)
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="container">
+    <div class="sec-head">
+      <span>Savunma Mimarisi</span>
+      <h2>Kurumsal Düzeyde 6 Güvenlik Katmanı</h2>
+      <p>Tekil imza taramasının çok ötesinde; çekirdek, bellek, ağ, kimlik bilgisi ve otomatik kurtarma bir arada.</p>
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <span class="card-tag">RING 0 + RING 3</span>
+        <h3>7/24 Otonom Polis Devriyesi</h3>
+        <p>5 bağımsız birim RAM'de unbacked RWX shellcode & memfd ELF tarar, Sigma LOLBins saldırılarını yakalar, BYOVD zafiyetli sürücüleri ve kalıcılık değişikliklerini sürekli denetler.</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">INFOSTEALER & LSASS</span>
+        <h3>Kimlik & Tarayıcı Kalkanı</h3>
+        <p>Chrome/Edge/Firefox şifre ve çerez veritabanları, ~/.ssh, ~/.aws ve kripto cüzdan dosyalarına yetkisiz erişimi durdurur. Windows çekirdeğinde lsass.exe bellek dökümünü engeller.</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">ANTI-RANSOMWARE</span>
+        <h3>Canary Tuzaklar & Otomatik Rollback</h3>
+        <p>Alfabetik baş/orta/son tuzak dosyalarla fidye yazılımını ilk milisaniyede yakalar, süreci durdurur ve gölge önbellekten dosyalarınızı otomatik geri yükler.</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">4-KATMANLI TARAYICI</span>
+        <h3>Bloom + goblin + Zip Bomb + Offline ML</h3>
+        <p>Zero-copy mmap ile PE/ELF ayrıştırma, Unicode RLO ve Magic Bytes sahtekarlığı tespiti, 100 MB / 100x Zip Bomb koruması ve AES-256-GCM şifreli karantina kasası.</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">ŞİFRELİ TRAFİK</span>
+        <h3>DNS DGA & JA3/JA4 Ağ Kalkanı</h3>
+        <p>1.791 aktif C2 IP ve 97 Abuse.ch SSLBL JA3 parmak iziyle Cobalt Strike, Metasploit ve Sliver trafiğini şifre çözmeden tespit eder; tek tıkla acil ağ izolasyonu sağlar.</p>
+      </div>
+      <div class="card">
+        <span class="card-tag">ZERO-TOUCH UYUMLULUK</span>
+        <h3>Riot Vanguard & Never-Kill Koruması</h3>
+        <p>Riot Vanguard, EasyAntiCheat, BattlEye, FACEIT, Antigravity, VS Code ve kritik OS süreçlerine asla müdahale etmez; PII/şifre maskeleme ve TUF Ed25519 güncelleme güvenliği sunar.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="platforms" class="container">
+    <div class="sec-head">
+      <span>Çapraz Platform</span>
+      <h2>Windows, Linux ve Android Tek Çekirdekte</h2>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Güvenlik Katmanı</th><th>Windows</th><th>Linux</th><th>Android</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Dosya & Ransomware</strong></td><td>Minifilter Driver (FltMgr) + Canary</td><td>fanotify (FAN_OPEN_PERM) + eBPF</td><td>4-Katmanlı APK / ZIP Tarayıcı</td></tr>
+          <tr><td><strong>Süreç & Bellek</strong></td><td>ETW + ObRegisterCallbacks + VirtualQueryEx</td><td>eBPF LSM (execve/ptrace/mprotect)</td><td>NDK JNI Native Core (.so)</td></tr>
+          <tr><td><strong>Ağ Kontrolü</strong></td><td>WFP Callout + Canlı TCP + DGA/JA3</td><td>eBPF cgroup/connect4 + nftables</td><td>VpnService DGA & JA3 Köprüsü</td></tr>
+          <tr><td><strong>Fileless / Script</strong></td><td>AMSI (PowerShell, JS, VBA)</td><td>memfd_create + execveat takibi</td><td>Magic Bytes & Entropi Analizi</td></tr>
+          <tr><td><strong>Arayüz & Kurulum</strong></td><td>Yerel Rust GUI + Çok Adımlı Setup .exe</td><td>Yerel Rust GUI + systemd servisi</td><td>Kotlin + JNI Yerel Uygulama</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="demo" class="container">
+    <div class="sec-head">
+      <span>İnteraktif Motor Önizlemesi</span>
+      <h2>DNS DGA & JA3/JA4 Canlı Test Laboratuvarı</h2>
+      <p>GHOST DEFENDER'ın alan adı entropi algoritmasını ve C2 TLS parmak izi veritabanını doğrudan burada deneyin.</p>
+    </div>
+
+    <div class="grid-3" style="grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));">
+      <div class="demo-box">
+        <h3 style="color:var(--blue); margin-bottom:6px;">DNS DGA Entropi Testi</h3>
+        <p style="font-size:13px; color:var(--muted);">Rastgele üretilmiş C2 alan adlarını (örn. <code>xk9q2m1z8a4p.com</code>) deneyin:</p>
+        <div class="input-row">
+          <input id="dgaInput" type="text" value="xk9q2m1z8a4p.com" />
+          <button class="btn btn-primary" onclick="runDga()">Analiz Et</button>
+        </div>
+        <div id="dgaOut" class="code-out">Sonuç burada görünecek...</div>
+      </div>
+
+      <div class="demo-box">
+        <h3 style="color:var(--amber); margin-bottom:6px;">JA3 Şifreli TLS Parmak İzi</h3>
+        <p style="font-size:13px; color:var(--muted);">Bilinen C2 JA3 hash değerini (örn. Cobalt Strike) kontrol edin:</p>
+        <div class="input-row">
+          <input id="ja3Input" type="text" value="72a589da586844d7f0818ce684948eea" />
+          <button class="btn btn-primary" onclick="runJa3()">Kontrol Et</button>
+        </div>
+        <div id="ja3Out" class="code-out">Sonuç burada görünecek...</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="fiyatlandirma" class="container">
+    <div class="sec-head">
+      <span>Lisans &amp; Ödeme Altyapısı</span>
+      <h2>Ghost Defender Planları — Aynı E-Postada %50 İndirim</h2>
+      <p>Ghost Detection Pro satın aldığınız <strong>aynı Google / e-posta adresiyle</strong> giriş yapın veya alışveriş yapın; tüm Ghost Defender planlarında <strong>%50 indirim otomatik uygulanır</strong>. Türkiye kartları için <strong>iyzico (TL + Taksit)</strong>, yurt dışı için <strong>Stripe (USD)</strong>.</p>
+    </div>
+
+    <div class="demo-box" style="margin-bottom:22px;border-color:rgba(16,185,129,.45);background:linear-gradient(135deg,rgba(16,185,129,.10),rgba(37,99,235,.12));">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px;">
+        <div>
+          <span class="card-tag" style="margin-bottom:6px;">AYNI E-POSTA = OTOMATİK %50 İNDİRİM</span>
+          <h3 style="font-size:19px;">Ghost Detection Aldığınız E-Postayla Giriş Yapın veya Kontrol Edin</h3>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btnPricingGoogle" class="btn btn-primary" type="button">Google ile Giriş &amp; Doğrula</button>
+          <a href="https://cfrmstf3-ctrl.github.io/GHOST-DETECTION/" target="_blank" rel="noopener" class="btn">Ghost Detection Pro →</a>
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+        <input id="bundleEmailInput" type="email" placeholder="Ghost Detection aldığınız e-posta adresi (örn: ornek@gmail.com)" style="flex:1;min-width:220px;padding:11px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:14px;" />
+        <input id="bundleCouponInput" type="text" placeholder="Opsiyonel kupon (GDEF50-...)" style="width:230px;padding:11px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:14px;" />
+        <button class="btn" type="button" onclick="verifyBundleEligibility()">%50 İndirimi Kontrol Et</button>
+      </div>
+      <div id="bundleCouponMsg" style="margin-top:8px;font-size:13px;color:var(--muted);">Aynı e-posta adresinde Ghost Detection satın alımı bulunduğunda tüm fiyatlar anında yarıya iner.</div>
+    </div>
+
+    <div style="display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin-bottom:24px;">
+      <div class="tabs" style="margin-bottom:0;">
+        <button class="tab-btn active" id="defCycMonthly" onclick="setDefCycle('monthly')">Aylık</button>
+        <button class="tab-btn" id="defCycYearly" onclick="setDefCycle('yearly')">Yıllık (%20 İndirim)</button>
+      </div>
+      <div class="tabs" style="margin-bottom:0;">
+        <button class="tab-btn active" id="defProvIyzico" onclick="setDefProvider('iyzico')">🇹🇷 TL (iyzico)</button>
+        <button class="tab-btn" id="defProvStripe" onclick="setDefProvider('stripe')">🌍 USD (Stripe)</button>
+      </div>
+    </div>
+
+    <div class="grid-3" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));">
+      <div class="card">
+        <span class="card-tag">1 CİHAZ • STD</span>
+        <h3>Bireysel / KOBİ</h3>
+        <div id="defPrice-STD" style="font-size:30px;font-weight:800;margin:10px 0;color:var(--blue);">₺490 <span style="font-size:13px;color:var(--muted);">/ay</span></div>
+        <p style="margin-bottom:18px;">7/24 5 birimli Otonom Polis Devriyesi, Ransomware Rollback, 3.806+ IOC.</p>
+        <button class="btn" style="width:100%;" onclick="openDefCheckout('STD')">Standart Seç</button>
+      </div>
+      <div class="card" style="border-color:rgba(56,189,248,.65);">
+        <span class="card-tag">EN POPÜLER • 5 CİHAZ</span>
+        <h3>Ghost Defender Pro</h3>
+        <div id="defPrice-PRO" style="font-size:30px;font-weight:800;margin:10px 0;color:var(--emerald);">₺990 <span style="font-size:13px;color:var(--muted);">/ay</span></div>
+        <p style="margin-bottom:18px;">5 cihaz, InfoStealer &amp; LSASS kalkanı, WFP/eBPF C2 engelleme, Ghost Detection Zero-Touch uyum.</p>
+        <button class="btn btn-primary" style="width:100%;" onclick="openDefCheckout('PRO')">Pro Satın Al</button>
+      </div>
+      <div class="card">
+        <span class="card-tag">25 CİHAZ • ENT</span>
+        <h3>Kurumsal Filo</h3>
+        <div id="defPrice-ENT" style="font-size:30px;font-weight:800;margin:10px 0;color:var(--blue);">₺2.990 <span style="font-size:13px;color:var(--muted);">/ay</span></div>
+        <p style="margin-bottom:18px;">25 cihaz, BYOVD 1.918 sürücü koruması, öncelikli Ed25519 tehdit güncellemeleri ve SLA.</p>
+        <button class="btn" style="width:100%;" onclick="openDefCheckout('ENT')">Kurumsal Seç</button>
+      </div>
+      <div class="card">
+        <span class="card-tag">10 CİHAZ • ÖMÜR BOYU</span>
+        <h3>Ömür Boyu Lisans</h3>
+        <div id="defPrice-LFT" style="font-size:30px;font-weight:800;margin:10px 0;color:var(--amber);">₺19.900 <span style="font-size:13px;color:var(--muted);">tek sefer</span></div>
+        <p style="margin-bottom:18px;">Aylık yenileme ücreti olmadan 10 cihazda kalıcı Ring-0 / Ring-3 EDR lisansı.</p>
+        <button class="btn" style="width:100%;" onclick="openDefCheckout('LFT')">Ömür Boyu Al</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Ghost Defender Checkout Modal -->
+  <div id="defCheckoutModal" style="display:none;position:fixed;inset:0;z-index:200;background:rgba(2,6,18,.82);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px;" onclick="if(event.target===this) closeDefCheckout()">
+    <div style="width:100%;max-width:480px;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:26px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 id="defCkTitle" style="font-size:19px;">Ghost Defender Ödeme</h3>
+        <button type="button" onclick="closeDefCheckout()" style="background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;">✕</button>
+      </div>
+      <div id="defCkSummary" style="font-size:14px;color:var(--blue);margin-bottom:14px;font-weight:600;"></div>
+      <div style="margin-bottom:10px;">
+        <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">E-Posta Adresiniz (Aynı e-postada %50 indirim otomatik kontrol edilir)</label>
+        <input id="defCkEmail" type="email" placeholder="ornek@gmail.com" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+      </div>
+      <div style="margin-bottom:10px;">
+        <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Ad Soyad / İşletme Adı</label>
+        <input id="defCkName" type="text" placeholder="Örn: Ahmet Yılmaz / Yıldız Market" style="width:100%;padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+      </div>
+      <div id="defCkResult" style="font-size:13px;margin:10px 0;min-height:18px;"></div>
+      <button id="defCkSubmit" class="btn btn-primary" style="width:100%;" type="button" onclick="submitDefCheckout()">Güvenli Ödemeye Geç</button>
+    </div>
+  </div>
+
+  <section id="legal" class="container">
+    <div class="sec-head">
+      <span>Hukuki Uyumluluk & Gizlilik</span>
+      <h2>6698 Sayılı KVKK, EULA & Sıfır-Telemetri</h2>
+    </div>
+    <div class="demo-box">
+      <div class="tabs">
+        <button class="tab-btn active" onclick="showLegal('kvkk', this)">6698 KVKK Aydınlatma Metni</button>
+        <button class="tab-btn" onclick="showLegal('eula', this)">EULA & Açık Kaynak Lisansı</button>
+        <button class="tab-btn" onclick="showLegal('privacy', this)">Gizlilik Politikası</button>
+      </div>
+      <div id="legalBox" class="legal-doc"></div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      <strong>GHOST DEFENDER Security</strong> © 2026 • Windows, Linux & Android için Yerel-Öncelikli Çekirdek Destekli Siber Güvenlik Kalkanı.<br />
+      <span style="display:inline-block; margin-top:6px;">
+        Açık Kaynak Tehdit İstihbaratı: Abuse.ch (Feodo Tracker & SSLBL) • GitHub LOLDrivers • Proofpoint Emerging Threats
+      </span>
+    </div>
+  </footer>
+
+  <script>
+    const LEGAL = {
+      kvkk: `6698 SAYILI KİŞİSEL VERİLERİN KORUNMASI KANUNU (KVKK) KAPSAMINDA
+GHOST DEFENDER AYDINLATMA METNİ (Sürüm 1.1.0)
+
+1. YEREL-ÖNCELİKLİ (LOCAL-FIRST) İŞLEME İLKESİ
+GHOST DEFENDER varsayılan olarak %100 yerel (offline / cihaz içi) çalışır. Tarama, davranışsal analiz (EDR), ML skorlama, RAM devriyesi ve karantina işlemleri tamamen kullanıcının kendi cihazında gerçekleştirilir. Kullanıcı dosyalarının içeriği hiçbir koşulda buluta veya üçüncü taraf sunuculara gönderilmez.
+
+2. İŞLENEN TEKNİK VERİLER & OTOMATİK PII MASKELEME
+Yalnızca cihaz içi SQLite adli günlüğünde süreç adı/PID, dosya SHA-256 özeti, entropi skoru ve şüpheli uzak IP/JA3 meta verileri işlenir. PrivacySanitizer motoru komut satırlarındaki --password, --token, API_KEY=, Authorization:, Bearer gibi hassas verileri diske yazmadan önce otomatik olarak "***" ile maskeler.
+
+3. HUKUKİ SEBEPLER (KVKK MADDE 5/2) VE SAKLAMA SÜRESİ
+Teknik güvenlik verileri KVKK Madde 5/2-(ç) ve 5/2-(f) uyarınca bilgi güvenliğini sağlamak amacıyla işlenir. Yerel SQLite kayıtları en fazla 30 gün saklanır ve otomatik temizlenir. Yurt içine veya yurt dışına kişisel veri aktarımı yapılmaz.
+
+4. KVKK MADDE 11 HAKLARI
+Tüm veriler yalnızca kendi cihazınızda saklandığından, uygulama içi Adli Günlük, Karantina Kasası ve Ayarlar ekranlarından verilerinizi dilediğiniz an görüntüleyebilir, geri yükleyebilir veya kalıcı olarak silebilirsiniz.`,
+
+      eula: `GHOST DEFENDER — SON KULLANICI LİSANS SÖZLEŞMESİ (EULA) v1.1.0
+
+1. KULLANIM HAKKI
+GHOST DEFENDER yazılımını Windows, Linux ve Android cihazlarınızı kötü amaçlı yazılımlara, fidye yazılımlarına, InfoStealer'lara ve ağ saldırılarına karşı korumak amacıyla kullanabilirsiniz.
+
+2. SİSTEM GÜVENLİĞİ & ANTI-CHEAT UYUMLULUĞU
+Yazılım, Never-Kill / Never-Quarantine koruması ile kritik işletim sistemi dosyalarını ve süreçlerini korur; Riot Vanguard, EasyAntiCheat, BattlEye, FACEIT ve IDE süreçlerine Zero-Touch ilkesiyle müdahale etmez.
+
+3. AÇIK KAYNAK BİLEŞEN & İSTİHBARAT ATIFLARI
+• Rust, Tokio, Serde, Goblin, Memmap2, AES-GCM, Ed25519-Dalek, Rusqlite, Egui/Eframe (MIT / Apache-2.0)
+• Abuse.ch Feodo Tracker & SSLBL JA3 Blacklist (CC0 1.0)
+• LOLDrivers Project — magicsword-io/LOLDrivers (Apache-2.0)
+• Proofpoint Emerging Threats Compromised IP Feed`,
+
+      privacy: `GHOST DEFENDER — GİZLİLİK POLİTİKASI VE SIFIR-TELEMETRİ TAAHHÜDÜ
+
+• Sıfır Telemetri: Reklam, analitik veya kullanıcı profilleme verisi toplanmaz.
+• Şifreli Karantina: Karantinaya alınan her dosya benzersiz 256-bit anahtar ile AES-256-GCM algoritması kullanılarak şifrelenir.
+• İmzalı Güncellemeler: Kural paketleri yalnızca Ed25519 imza + TUF sürüm/zaman aşımı doğrulamasından geçtikten sonra atomik olarak uygulanır.`
+    };
+
+    function showLegal(key, btn) {
+      document.getElementById('legalBox').textContent = LEGAL[key];
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    function runDga() {
+      const clean = document.getElementById('dgaInput').value.trim().toLowerCase().replace(/\.$/, '');
+      const parts = clean.split('.');
+      const label = parts.length >= 2 ? parts[parts.length - 2] : clean;
+      const counts = {};
+      for (const ch of label) counts[ch] = (counts[ch] || 0) + 1;
+      let ent = 0;
+      for (const c of Object.values(counts)) {
+        const p = c / Math.max(1, label.length);
+        ent -= p * Math.log2(p);
+      }
+      const digits = (label.match(/[0-9]/g) || []).length / Math.max(1, label.length);
+      const alpha = (label.match(/[a-z]/g) || []).length;
+      const vowels = (label.match(/[aeiou]/g) || []).length;
+      const consRatio = alpha > 0 ? (alpha - vowels) / alpha : 0;
+      let score = 0;
+      if (label.length >= 10) score += 0.20;
+      if (ent >= 3.35) score += Math.min(0.45, (ent - 3.1) * 0.45);
+      if (digits >= 0.20) score += 0.25;
+      if (consRatio >= 0.78 && label.length >= 8) score += 0.25;
+      score = Math.min(1, score);
+      document.getElementById('dgaOut').textContent =
+        `Alan Adı       : ${clean}\nEntropi        : ${ent.toFixed(2)}\nRakam Oranı    : ${(digits*100).toFixed(0)}%\nSessiz Harf    : ${(consRatio*100).toFixed(0)}%\nDGA Olasılığı  : ${(score*100).toFixed(0)}%\nKarar          : ${score >= 0.65 ? 'ENGELLE (DGA C2)' : 'TEMİZ (İZİN VER)'}`;
+    }
+
+    function runJa3() {
+      const h = document.getElementById('ja3Input').value.trim().toLowerCase();
+      const db = {
+        '72a589da586844d7f0818ce684948eea': 'Cobalt Strike Beacon (Default Java/WinINet TLS)',
+        'a0e9f5d64349fb13191bc781f81f42e1': 'Metasploit Meterpreter Reverse HTTPS',
+        'e7d705a3286e19ea42f587b344ee6865': 'Tor / Hidden Service C2 Client',
+        '6734f37431670b3ab4292b8f60f29984': 'TrickBot / Emotet Malware TLS Stack',
+        '4d7a28d6f2263ed61de88ca66eb011e3': 'Sliver C2 Go TLS Implant'
+      };
+      document.getElementById('ja3Out').textContent = db[h]
+        ? `[ZARARLI C2 JA3 TESPİT EDİLDİ]\nAile  : ${db[h]}\nKarar : ENGELLE (WFP / eBPF)`
+        : `[TEMİZ]\n'${h}' yerel C2 JA3 listesinde bulunmadı.`;
+    }
+
+    showLegal('kvkk');
+    runDga();
+    runJa3();
+
+    // Ghost Defender Billing + Same-Email %50 Auto-Discount Engine
+    const DEF_CATALOG = {
+      STD: { name: 'Bireysel / KOBİ', monthly: { try: 490, usd: 15 }, yearly: { try: 4700, usd: 144 } },
+      PRO: { name: 'Ghost Defender Pro', monthly: { try: 990, usd: 29 }, yearly: { try: 9500, usd: 279 } },
+      ENT: { name: 'Kurumsal Filo', monthly: { try: 2990, usd: 89 }, yearly: { try: 28700, usd: 850 } },
+      LFT: { name: 'Ömür Boyu Lisans', lifetime: { try: 19900, usd: 590 } },
+    };
+    let defCycle = 'monthly';
+    let defProvider = 'iyzico';
+    let defHalfOff = false;
+    let activeBundleCode = '';
+    let activeGoogleUser = null;
+    let selectedDefTier = 'PRO';
+
+    function isValidBundleCode(code) {
+      const c = String(code || '').trim().toUpperCase();
+      return /^GDEF50-[A-Z0-9]{4}-[A-F0-9]{8}$/.test(c) || /^GP2?-[A-Z0-9_-]{12,}$/.test(c);
+    }
+
+    function fmtNum(n) {
+      return Number(n).toLocaleString('tr-TR');
+    }
+
+    function renderDefPrices() {
+      const cur = defProvider === 'stripe' ? 'usd' : 'try';
+      const sym = cur === 'usd' ? '$' : '₺';
+      for (const tier of ['STD', 'PRO', 'ENT', 'LFT']) {
+        const el = document.getElementById('defPrice-' + tier);
+        if (!el) continue;
+        const cKey = tier === 'LFT' ? 'lifetime' : defCycle;
+        const unit = tier === 'LFT' ? 'tek sefer' : (defCycle === 'yearly' ? '/yıl' : '/ay');
+        const orig = DEF_CATALOG[tier][cKey][cur];
+        const finalP = defHalfOff ? Math.round(orig * 0.5) : orig;
+        if (defHalfOff) {
+          el.innerHTML = `<span style="text-decoration:line-through;color:var(--muted);font-size:16px;margin-right:6px;">${sym}${fmtNum(orig)}</span>${sym}${fmtNum(finalP)} <span style="font-size:12px;color:var(--emerald);font-weight:700;">${unit} (%50)</span>`;
+        } else {
+          el.innerHTML = `${sym}${fmtNum(orig)} <span style="font-size:13px;color:var(--muted);">${unit}</span>`;
+        }
+      }
+    }
+
+    function setDefCycle(c) {
+      defCycle = c;
+      document.getElementById('defCycMonthly').classList.toggle('active', c === 'monthly');
+      document.getElementById('defCycYearly').classList.toggle('active', c === 'yearly');
+      renderDefPrices();
+    }
+
+    function setDefProvider(p) {
+      defProvider = p;
+      document.getElementById('defProvIyzico').classList.toggle('active', p === 'iyzico');
+      document.getElementById('defProvStripe').classList.toggle('active', p === 'stripe');
+      renderDefPrices();
+    }
+
+    async function verifyBundleEligibility(emailOverride) {
+      const emailInp = document.getElementById('bundleEmailInput');
+      const coupInp = document.getElementById('bundleCouponInput');
+      const msg = document.getElementById('bundleCouponMsg');
+      const email = String(emailOverride || (emailInp ? emailInp.value : '') || (activeGoogleUser && activeGoogleUser.email) || '').trim();
+      const coupon = String(coupInp ? coupInp.value : '').trim().toUpperCase();
+
+      if (isValidBundleCode(coupon)) {
+        activeBundleCode = coupon;
+        defHalfOff = true;
+        renderDefPrices();
+        if (msg) { msg.style.color = '#34d399'; msg.textContent = '✓ %50 Ghost Detection kuponu doğrulandı — tüm fiyatlar yarıya indi!'; }
+        return true;
+      }
+      if (!email || !email.includes('@')) {
+        defHalfOff = false;
+        renderDefPrices();
+        if (msg) { msg.style.color = '#94a3b8'; msg.textContent = 'Ghost Detection aldığınız e-posta adresini yazın veya Google ile giriş yapın.'; }
+        return false;
+      }
+      if (msg) { msg.style.color = '#38bdf8'; msg.textContent = 'E-posta kaydı kontrol ediliyor…'; }
+      try {
+        const r = await fetch(`/api/bundle/check-email?email=${encodeURIComponent(email)}&coupon=${encodeURIComponent(coupon)}`);
+        const j = r.ok ? await r.json() : { eligible: false };
+        if (j && j.eligible) {
+          defHalfOff = true;
+          renderDefPrices();
+          if (msg) { msg.style.color = '#34d399'; msg.textContent = `✓ ${email} hesabında aktif Ghost Detection alımı doğrulandı — %50 indirim otomatik uygulandı!`; }
+          return true;
+        }
+      } catch {}
+      defHalfOff = false;
+      renderDefPrices();
+      if (msg) { msg.style.color = '#fbbf24'; msg.textContent = `${email} adresinde aktif Ghost Detection satın alımı bulunamadı (standart fiyat geçerli).`; }
+      return false;
+    }
+
+    function openDefCheckout(tier) {
+      selectedDefTier = tier;
+      const modal = document.getElementById('defCheckoutModal');
+      const cKey = tier === 'LFT' ? 'lifetime' : defCycle;
+      const cur = defProvider === 'stripe' ? 'usd' : 'try';
+      const sym = cur === 'usd' ? '$' : '₺';
+      const orig = DEF_CATALOG[tier][cKey][cur];
+      const finalP = defHalfOff ? Math.round(orig * 0.5) : orig;
+      document.getElementById('defCkTitle').textContent = `Ghost Defender — ${DEF_CATALOG[tier].name}`;
+      document.getElementById('defCkSummary').textContent = `${defProvider === 'stripe' ? 'Stripe (USD)' : 'iyzico (TL + Taksit)'} • ${sym}${fmtNum(finalP)}${defHalfOff ? ' (%50 Ghost Detection İndirimi Dahil!)' : ''}`;
+      const emEl = document.getElementById('defCkEmail');
+      const nmEl = document.getElementById('defCkName');
+      if (emEl && !emEl.value) emEl.value = (activeGoogleUser && activeGoogleUser.email) || (document.getElementById('bundleEmailInput')?.value || '');
+      if (nmEl && !nmEl.value && activeGoogleUser && activeGoogleUser.displayName) nmEl.value = activeGoogleUser.displayName;
+      document.getElementById('defCkResult').textContent = '';
+      modal.style.display = 'flex';
+    }
+
+    function closeDefCheckout() {
+      document.getElementById('defCheckoutModal').style.display = 'none';
+    }
+
+    async function submitDefCheckout() {
+      const email = document.getElementById('defCkEmail').value.trim();
+      const customer_name = document.getElementById('defCkName').value.trim();
+      const resEl = document.getElementById('defCkResult');
+      if (!email || !email.includes('@')) {
+        resEl.style.color = '#f87171';
+        resEl.textContent = 'Lütfen geçerli bir e-posta adresi girin.';
+        return;
+      }
+      resEl.style.color = '#38bdf8';
+      resEl.textContent = 'Ödeme oturumu hazırlanıyor (%50 aynı e-posta indirimi kontrol ediliyor)…';
+      try {
+        const r = await fetch('/api/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tier: selectedDefTier,
+            cycle: selectedDefTier === 'LFT' ? 'lifetime' : defCycle,
+            provider: defProvider,
+            email,
+            customer_name,
+            coupon_code: activeBundleCode,
+          }),
+        });
+        const j = await r.json();
+        if (j.ok && j.checkout_url) {
+          window.location.href = j.checkout_url;
+          return;
+        }
+        if (j.ok && j.mode === 'pending_keys') {
+          resEl.style.color = '#34d399';
+          resEl.textContent = (j.discount_pct === 50 ? '✓ %50 İndirim Uygulandı! ' : '') + j.message;
+          return;
+        }
+        resEl.style.color = '#f87171';
+        resEl.textContent = j.error || 'Ödeme başlatılamadı.';
+      } catch (e) {
+        resEl.style.color = '#f87171';
+        resEl.textContent = 'Sunucuya bağlanılamadı: ' + (e.message || e);
+      }
+    }
+
+    renderDefPrices();
+    (function initBundleFromQuery() {
+      const p = new URLSearchParams(location.search);
+      const qCode = (p.get('coupon') || p.get('code') || '').trim().toUpperCase();
+      const qEmail = (p.get('email') || '').trim();
+      if (qCode) {
+        const inp = document.getElementById('bundleCouponInput');
+        if (inp) inp.value = qCode;
+      }
+      if (qEmail) {
+        const em = document.getElementById('bundleEmailInput');
+        if (em) em.value = qEmail;
+      }
+      if (qCode || qEmail) verifyBundleEligibility(qEmail);
+    })();
+  </script>
+
+  <!-- Firebase Web SDK (`ghost-defender-6e91f`) + Analytics + Google Sign-In -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+    import { getAnalytics, isSupported } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-analytics.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCfYETDY-1MLYfzQ8-MwuY-I88cjGvi9VQ",
+      authDomain: "ghost-defender-6e91f.firebaseapp.com",
+      projectId: "ghost-defender-6e91f",
+      storageBucket: "ghost-defender-6e91f.firebasestorage.app",
+      messagingSenderId: "532545904816",
+      appId: "1:532545904816:web:663afd875cf976565e1b75",
+      measurementId: "G-G2EQVLK2E5"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    isSupported().then((ok) => { if (ok) getAnalytics(app); }).catch(() => {});
+    const auth = getAuth(app);
+
+    function syncGoogleButtons(user) {
+      window.activeGoogleUser = user;
+      for (const id of ['btnDefenderGoogle', 'btnPricingGoogle']) {
+        const b = document.getElementById(id);
+        if (!b) continue;
+        b.textContent = user ? `${user.displayName || user.email} (Çıkış)` : (id === 'btnPricingGoogle' ? 'Google ile Giriş & Doğrula' : 'Google ile Giriş');
+      }
+      if (user && user.email) {
+        const em = document.getElementById('bundleEmailInput');
+        if (em) em.value = user.email;
+        window.verifyBundleEligibility(user.email);
+      }
+    }
+
+    onAuthStateChanged(auth, (user) => syncGoogleButtons(user));
+
+    async function toggleGoogle() {
+      if (auth.currentUser) {
+        await signOut(auth);
+        return;
+      }
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (e) {
+        if (e && e.code !== 'auth/popup-closed-by-user') {
+          alert('Google ile giriş hatası: ' + (e.message || e.code));
+        }
+      }
+    }
+
+    document.getElementById('btnDefenderGoogle')?.addEventListener('click', toggleGoogle);
+    document.getElementById('btnPricingGoogle')?.addEventListener('click', toggleGoogle);
+  </script>
+</body>
+</html>

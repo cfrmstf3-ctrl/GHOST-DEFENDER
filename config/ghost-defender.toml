@@ -1,0 +1,35 @@
+node_name = "ghost-node-01"
+enforce_mode = true
+kernel_bridge_enabled = true
+max_scanner_threads = 4
+composite_block_score = 70
+composite_quarantine_score = 85
+
+quarantine_dir = "quarantine_vault"
+rollback_cache_dir = "rollback_cache"
+forensics_db_path = "forensics/ghost_forensics.db"
+rules_path = "config/rules.json"
+process_poll_interval_ms = 1000
+
+# Optional Ed25519 public key (hex) for verifying signed atomic rule/model updates
+# update_public_key_hex = ""
+
+trusted_paths = [
+    "C:\\Windows\\System32\\",
+    "/usr/bin/",
+    "/usr/sbin/"
+]
+
+watched_directories = [
+    "./watched_test_zone"
+]
+
+[anti_ransomware]
+enabled = true
+entropy_threshold = 7.45
+mass_modify_threshold = 25
+mass_modify_window_secs = 5
+deploy_honeypots = true
+honeypot_filename = ".ghost_canary_do_not_modify.docx"
+rollback_enabled = true
+max_rollback_file_mb = 32

@@ -1,0 +1,327 @@
+{
+  "malicious_hashes": [
+    "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f"
+  ],
+  "blocked_ips": [
+    "185.220.101.1",
+    "45.155.205.233"
+  ],
+  "blocked_ports": [
+    4444,
+    1337,
+    31337,
+    6667,
+    5555,
+    9001
+  ],
+  "protected_paths": [
+    "C:\\Windows\\System32\\lsass.exe",
+    "C:\\Windows\\System32\\config\\SAM",
+    "C:\\Windows\\System32\\config\\SYSTEM",
+    "/etc/shadow",
+    "/etc/sudoers"
+  ],
+  "signature_rules": [
+    {
+      "id": "GHOST-SIG-EICAR",
+      "name": "EICAR Anti-Malware Test File",
+      "description": "Standard EICAR antivirus verification string detected.",
+      "severity": "high",
+      "verdict": "quarantine",
+      "mitre_tactic": "TEST - Verification",
+      "patterns": [
+        "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+      ],
+      "min_matches": 1
+    },
+    {
+      "id": "GHOST-SIG-WIN-INJECT",
+      "name": "Windows Process Injection API Pattern",
+      "description": "Executable/script references classic remote process injection Win32 APIs.",
+      "severity": "high",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0005 - Defense Evasion (T1055)",
+      "patterns": [
+        "VirtualAllocEx",
+        "WriteProcessMemory",
+        "CreateRemoteThread"
+      ],
+      "min_matches": 3
+    },
+    {
+      "id": "GHOST-SIG-PROC-HOLLOW",
+      "name": "Windows Process Hollowing API Sequence",
+      "description": "Binary/script combines section unmapping with remote context hijacking.",
+      "severity": "critical",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0005 - Defense Evasion (T1055.012)",
+      "patterns": [
+        "NtUnmapViewOfSection",
+        "SetThreadContext",
+        "ResumeThread",
+        "WriteProcessMemory"
+      ],
+      "min_matches": 3
+    },
+    {
+      "id": "GHOST-SIG-AMSI-BYPASS",
+      "name": "PowerShell AMSI / ETW Security Bypass",
+      "description": "Payload attempts to patch or disable Windows AMSI or ETW telemetry.",
+      "severity": "critical",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0005 - Defense Evasion (T1562.001)",
+      "patterns": [
+        "amsiInitFailed",
+        "AmsiUtils",
+        "AmsiScanBuffer",
+        "EtwEventWrite"
+      ],
+      "min_matches": 1
+    },
+    {
+      "id": "GHOST-SIG-PS-DROPPER",
+      "name": "Obfuscated PowerShell Download-Execute Dropper",
+      "description": "Script downloads and invokes remote code in memory (fileless staging).",
+      "severity": "critical",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0002 - Execution (T1059.001)",
+      "patterns": [
+        "New-Object Net.WebClient",
+        "DownloadString",
+        "Invoke-Expression",
+        "FromBase64String",
+        "DownloadFile",
+        "Reflection.Assembly"
+      ],
+      "min_matches": 2
+    },
+    {
+      "id": "GHOST-SIG-VBS-HTA-DROPPER",
+      "name": "VBS / HTA / Macro Shell Dropper Pattern",
+      "description": "Script uses COM objects to download or launch hidden system commands.",
+      "severity": "high",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0002 - Execution (T1059.005)",
+      "patterns": [
+        "WScript.Shell",
+        "ADODB.Stream",
+        "MSXML2.XMLHTTP",
+        "Shell.Application",
+        "CreateObject("
+      ],
+      "min_matches": 2
+    },
+    {
+      "id": "GHOST-SIG-LINUX-REVSHELL",
+      "name": "Linux Reverse Shell Payload Pattern",
+      "description": "Script contains interactive reverse shell redirection indicators.",
+      "severity": "critical",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0002 - Execution (T1059.004)",
+      "patterns": [
+        "/dev/tcp/",
+        "bash -i",
+        "0>&1",
+        "mkfifo /tmp/",
+        "nc -e /bin/"
+      ],
+      "min_matches": 2
+    },
+    {
+      "id": "GHOST-SIG-PY-REVSHELL",
+      "name": "Python Socket Reverse Shell Dropper",
+      "description": "Python payload spawns an interactive shell bound to a remote TCP socket.",
+      "severity": "critical",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0002 - Execution (T1059.006)",
+      "patterns": [
+        "socket.socket",
+        "subprocess.call",
+        "os.dup2",
+        "pty.spawn"
+      ],
+      "min_matches": 2
+    },
+    {
+      "id": "GHOST-SIG-CRED-DUMP",
+      "name": "Credential Dumping Tool Indicators",
+      "description": "File contains known credential dumping strings (Mimikatz / Rubeus / LSASS).",
+      "severity": "critical",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0006 - Credential Access (T1003)",
+      "patterns": [
+        "sekurlsa::logonpasswords",
+        "lsadump::sam",
+        "lsadump::dcsync",
+        "privilege::debug",
+        "kerberos::golden"
+      ],
+      "min_matches": 1
+    },
+    {
+      "id": "GHOST-SIG-INFOSTEALER",
+      "name": "Browser & Token InfoStealer Indicators",
+      "description": "Payload targets browser password stores, DPAPI keys, or Discord/Telegram webhooks.",
+      "severity": "critical",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0006 - Credential Access (T1555.003)",
+      "patterns": [
+        "\\Login Data",
+        "\\Local State",
+        "CryptUnprotectData",
+        "discord.com/api/webhooks/",
+        "api.telegram.org/bot"
+      ],
+      "min_matches": 3
+    },
+    {
+      "id": "GHOST-SIG-RANSOM-RECOVERY-KILL",
+      "name": "Ransomware Backup & Recovery Destruction Script",
+      "description": "Payload strips Windows shadow copies, recovery mode, or security event logs.",
+      "severity": "critical",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0040 - Impact (T1490)",
+      "patterns": [
+        "vssadmin delete shadows",
+        "wbadmin delete catalog",
+        "bcdedit /set {default} recoveryenabled no",
+        "bcdedit /set {default} bootstatuspolicy ignoreallfailures",
+        "wmic shadowcopy delete"
+      ],
+      "min_matches": 1
+    },
+    {
+      "id": "GHOST-SIG-CRYPTOMINER",
+      "name": "Unauthorized Cryptominer (XMRig / Stratum)",
+      "description": "File contains cryptocurrency mining pool stratum protocol & miner indicators.",
+      "severity": "high",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0040 - Impact (T1496 Resource Hijacking)",
+      "patterns": [
+        "stratum+tcp://",
+        "stratum+ssl://",
+        "randomx",
+        "cryptonight",
+        "xmrig"
+      ],
+      "min_matches": 2
+    },
+    {
+      "id": "GHOST-SIG-C2-FRAMEWORK",
+      "name": "Commercial/Offensive C2 Beacon Indicator",
+      "description": "File embeds known C2 implant strings (Cobalt Strike / AsyncRAT / Sliver).",
+      "severity": "critical",
+      "verdict": "quarantine",
+      "mitre_tactic": "TA0011 - Command and Control (T1071)",
+      "patterns": [
+        "ReflectiveLoader",
+        "beacon.dll",
+        "AsyncClient",
+        "Stub.exe",
+        "Meterpreter"
+      ],
+      "min_matches": 2
+    }
+  ],
+  "behavioral_rules": [
+    {
+      "id": "GHOST-EDR-WIN-OFFICE-PS",
+      "name": "Office Application Spawned Encoded PowerShell",
+      "description": "Suspicious macro/document exploitation chain detected.",
+      "severity": "critical",
+      "verdict": "kill_process",
+      "mitre_tactic": "TA0002 - Execution (T1059.001)",
+      "parent_contains": ["winword", "excel", "powerpnt", "outlook"],
+      "image_contains": ["powershell", "pwsh", "cmd.exe", "wscript", "mshta"],
+      "cmdline_contains": ["-enc", "-encodedcommand", "downloadstring", "iex", "http://", "https://"]
+    },
+    {
+      "id": "GHOST-EDR-WIN-SHADOW-DELETE",
+      "name": "Volume Shadow Copy Deletion (Ransomware Behavior)",
+      "description": "Process attempted to delete Windows shadow backups or disable boot recovery.",
+      "severity": "critical",
+      "verdict": "kill_process",
+      "mitre_tactic": "TA0040 - Impact (T1490)",
+      "parent_contains": [],
+      "image_contains": ["vssadmin", "wmic", "powershell", "wbadmin", "bcdedit", "cmd.exe"],
+      "cmdline_contains": ["delete shadows", "shadowcopy delete", "wbadmin delete", "recoveryenabled no", "resize shadowstorage"]
+    },
+    {
+      "id": "GHOST-EDR-WIN-SAM-DUMP",
+      "name": "Windows Registry SAM / SYSTEM Credential Hive Dump",
+      "description": "Process attempted to export local Windows credential hives for offline cracking.",
+      "severity": "critical",
+      "verdict": "kill_process",
+      "mitre_tactic": "TA0006 - Credential Access (T1003.002)",
+      "parent_contains": [],
+      "image_contains": ["reg.exe", "reg", "cmd.exe", "powershell"],
+      "cmdline_contains": ["save hklm\\sam", "save hklm\\system", "save hklm\\security", "ntdsutil"]
+    },
+    {
+      "id": "GHOST-EDR-WIN-FIREWALL-OFF",
+      "name": "Windows Firewall Tampering / Disabling Attempt",
+      "description": "Process attempted to disable Windows Firewall profiles.",
+      "severity": "critical",
+      "verdict": "kill_process",
+      "mitre_tactic": "TA0005 - Defense Evasion (T1562.004)",
+      "parent_contains": [],
+      "image_contains": ["netsh", "powershell", "cmd.exe"],
+      "cmdline_contains": ["advfirewall set allprofiles state off", "set-netfirewallprofile -enabled false"]
+    },
+    {
+      "id": "GHOST-EDR-WIN-EVENTLOG-CLEAR",
+      "name": "Windows Security Event Log Clearing",
+      "description": "Process attempted to wipe forensic audit trails via wevtutil.",
+      "severity": "high",
+      "verdict": "kill_process",
+      "mitre_tactic": "TA0005 - Defense Evasion (T1070.001)",
+      "parent_contains": [],
+      "image_contains": ["wevtutil", "powershell"],
+      "cmdline_contains": ["cl security", "cl system", "cl application", "clear-eventlog"]
+    },
+    {
+      "id": "GHOST-EDR-WIN-REGSVR-REMOTE",
+      "name": "Regsvr32 Squiblydoo Remote Scriptlet Execution",
+      "description": "regsvr32.exe invoked a remote COM scriptlet to bypass application control.",
+      "severity": "critical",
+      "verdict": "kill_process",
+      "mitre_tactic": "TA0005 - Defense Evasion (T1218.010)",
+      "parent_contains": [],
+      "image_contains": ["regsvr32"],
+      "cmdline_contains": ["scrobj.dll", "/i:http", "/i:https"]
+    },
+    {
+      "id": "GHOST-EDR-LINUX-REVSHELL",
+      "name": "Linux Reverse Shell Execution",
+      "description": "Shell spawned with active TCP reverse shell redirection.",
+      "severity": "critical",
+      "verdict": "kill_process",
+      "mitre_tactic": "TA0002 - Execution (T1059.004)",
+      "parent_contains": [],
+      "image_contains": ["bash", "sh", "zsh", "nc", "ncat", "python", "perl"],
+      "cmdline_contains": ["/dev/tcp/", "mkfifo /tmp/", "pty.spawn", "nc -e /bin/"]
+    },
+    {
+      "id": "GHOST-EDR-LINUX-SHADOW-READ",
+      "name": "Suspicious /etc/shadow Exfiltration Attempt",
+      "description": "Process attempted to read or exfiltrate Linux password hashes.",
+      "severity": "high",
+      "verdict": "suspend_process",
+      "mitre_tactic": "TA0006 - Credential Access (T1003.008)",
+      "parent_contains": [],
+      "image_contains": ["cat", "curl", "wget", "python", "base64"],
+      "cmdline_contains": ["/etc/shadow"]
+    },
+    {
+      "id": "GHOST-EDR-CRYPTOMINER-PROC",
+      "name": "Unauthorized Cryptominer Process Execution",
+      "description": "Process launched with stratum mining pool arguments.",
+      "severity": "high",
+      "verdict": "kill_process",
+      "mitre_tactic": "TA0040 - Impact (T1496)",
+      "parent_contains": [],
+      "image_contains": [],
+      "cmdline_contains": ["stratum+tcp://", "stratum+ssl://", "--donate-level=", "cryptonight"]
+    }
+  ]
+}

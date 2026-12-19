@@ -1,0 +1,25 @@
+[workspace]
+
+[package]
+name = "ghost-gui"
+version = "1.0.0"
+edition = "2021"
+description = "GHOST DEFENDER 100% Native Rust Desktop GUI (egui/eframe — Zero Web/Browser)"
+
+[[bin]]
+name = "ghost-defender-gui"
+path = "src/main.rs"
+
+[dependencies]
+ghost-common = { path = "../ghost-common" }
+ghost-engine = { path = "../ghost-engine" }
+ghost-platform = { path = "../ghost-platform" }
+eframe = "0.29"
+egui = "0.29"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = "1.0"
+toml = "0.8"
+walkdir = "2.5"
+
+[target.'cfg(target_os = "windows")'.build-dependencies]
+winres = "0.1"

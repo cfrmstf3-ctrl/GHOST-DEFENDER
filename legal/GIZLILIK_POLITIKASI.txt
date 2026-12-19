@@ -1,0 +1,13 @@
+GHOST DEFENDER — GİZLİLİK POLİTİKASI VE SIFIR-TELEMETRİ TAAHHÜDÜ
+
+Sürüm: 1.1.0
+
+1. SIFIR-TELEMETRİ VE ÇEVRİMDIŞI ÇALIŞMA
+GHOST DEFENDER, kullanıcı davranışlarını izleyen reklam, analitik veya profilleme telemetrisi TOPLAMAZ. Tüm koruma katmanları (4-Katmanlı Tarayıcı, Offline ML, 7/24 RAM Polis Devriyesi, DNS DGA, JA3/JA4, InfoStealer Kalkanı) internet bağlantısı olmadan tamamen cihaz içinde çalışır.
+
+2. ŞİFRELİ KARANTİNA VE PAROLA GİZLİLİĞİ
+• Karantinaya alınan her dosya, rastgele üretilen benzersiz 256-bit anahtar ve 96-bit nonce ile AES-256-GCM algoritması kullanılarak şifrelenir.
+• Komut satırı ve olay kayıtlarında tespit edilen şifre, API anahtarı ve token ifadeleri yerel diske yazılmadan önce otomatik olarak maskelenir.
+
+3. İMZALI GÜVENLİ GÜNCELLEMELER
+Kural veya tehdit istihbaratı güncellemeleri yalnızca Ed25519 kriptografik imza ve TUF sürüm/zaman aşımı doğrulamasından geçtikten sonra atomik olarak uygulanır.

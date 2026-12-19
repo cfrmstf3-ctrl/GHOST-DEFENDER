@@ -1,0 +1,25 @@
+GHOST DEFENDER — SON KULLANICI LİSANS SÖZLEŞMESİ (EULA) VE AÇIK KAYNAK BİLDİRİMİ
+
+Sürüm: 1.1.0 | Telif Hakkı (c) 2026 Ghost Defender Security
+
+1. LİSANS KAPSAMI
+İşbu Son Kullanıcı Lisans Sözleşmesi ("Sözleşme"), GHOST DEFENDER yazılımını ("Yazılım") Windows, Linux ve Android cihazlarınızda kurmanız ve kullanmanız için geçerli şartları belirler. Yazılımı kurarak bu şartları kabul etmiş sayılırsınız.
+
+2. KULLANIM HAKKI VE KISITLAMALAR
+• Yazılımı kişisel veya kurumsal bilgisayarlarınızı kötü amaçlı yazılımlara, fidye yazılımlarına (ransomware), bilgi hırsızlarına (InfoStealer) ve ağ saldırılarına karşı korumak amacıyla kullanabilirsiniz.
+• Yazılımın çekirdek (Ring-0) ve bellek tarama bileşenleri yalnızca yasal savunma amaçlıdır; yetkisiz sistemlere müdahale veya kötüye kullanım kesinlikle yasaktır.
+
+3. SİSTEM GÜVENLİĞİ VE UYUMLULUK GARANTİSİ
+• GHOST DEFENDER, işletim sisteminin kararlılığını korumak için Never-Kill / Never-Quarantine kalkanına sahiptir; kritik işletim sistemi dosyalarını ve süreçlerini otomatik olarak silmez veya sonlandırmaz.
+• Riot Vanguard, EasyAntiCheat, BattlEye, FACEIT gibi anti-cheat sistemleri ile IDE/tarayıcı süreçleri Zero-Touch uyumluluk listesiyle korunur.
+
+4. GARANTİ REDDİ VE SORUMLULUK SINIRI
+Yazılım, yürürlükteki mevzuatın izin verdiği azami ölçüde "OLDUĞU GİBİ" (AS-IS) sunulmaktadır. Hiçbir güvenlik yazılımı tüm sıfırıncı gün (zero-day) tehditlerine karşı %100 kesin bağışıklık garanti edemez. Kritik verilerinizin düzenli harici yedeklerini almanız önerilir.
+
+5. ÜÇÜNCÜ TARAF AÇIK KAYNAK BİLEŞEN VE TEHDİT İSTİHBARATI ATIFLARI
+GHOST DEFENDER aşağıdaki açık kaynak kütüphane ve topluluk tehdit istihbaratı kaynaklarını lisans şartlarına uygun olarak kullanır:
+• Rust Standard Library, Tokio, Serde, Clap, Rayon, Goblin, Memmap2, AES-GCM, Ed25519-Dalek, Rusqlite, Egui/Eframe (MIT / Apache-2.0)
+• Abuse.ch Feodo Tracker & SSLBL JA3 Blacklist (CC0 1.0 Public Domain)
+• LOLDrivers Project — magicsword-io/LOLDrivers (Apache-2.0)
+• Proofpoint Emerging Threats Compromised IP Feed (Open Ruleset)
+• Sigma Detection Rules Specification (DRL 1.1)
