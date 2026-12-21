@@ -140,7 +140,7 @@
         "os.dup2",
         "pty.spawn"
       ],
-      "min_matches": 2
+      "min_matches": 3
     },
     {
       "id": "GHOST-SIG-CRED-DUMP",
@@ -156,7 +156,7 @@
         "privilege::debug",
         "kerberos::golden"
       ],
-      "min_matches": 1
+      "min_matches": 2
     },
     {
       "id": "GHOST-SIG-INFOSTEALER",

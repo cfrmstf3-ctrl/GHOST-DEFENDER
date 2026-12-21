@@ -39,3 +39,5 @@ rand = "0.8"
 ed25519-dalek = { version = "2.1", features = ["rand_core"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
+regex = "1.11"
+aho-corasick = "1.1"

@@ -24,6 +24,8 @@ ed25519-dalek.workspace = true
 rusqlite.workspace = true
 sysinfo.workspace = true
 zip.workspace = true
+regex.workspace = true
+aho-corasick.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.59", features = [

@@ -11,7 +11,7 @@
 [![Language](https://img.shields.io/badge/Core-Rust%20%2B%20C%2B%2B%20WDK%20%2B%20eBPF-10b981?style=for-the-badge)](#mimari)
 [![Threat Intel](https://img.shields.io/badge/Embedded%20IOCs-3%2C806%2B%20Live%20Feeds-f59e0b?style=for-the-badge)](#tehdit-istihbaratı)
 [![KVKK](https://img.shields.io/badge/KVKK%206698-Local--First%20%26%20Zero--Telemetry-a855f7?style=for-the-badge)](legal/KVKK_AYDINLATMA_METNI.txt)
-[![Tests](https://img.shields.io/badge/Security%20Suite-10%2F10%20Passed-10b981?style=for-the-badge)](#doğrulama-ve-testler)
+[![Tests](https://img.shields.io/badge/Security%20Suite-37%2F37%20Passed-10b981?style=for-the-badge)](#doğrulama-ve-testler)
 
 **[Resmi Web Sitesi (Canlı)](https://docs-chi-ashen-50.vercel.app)** • **[Windows İndir (.exe)](https://github.com/gezgin1314/GHOST-DEFENDER/releases/download/v1.1.0/GhostDefender-Setup.exe)** • **[Linux İndir (.tar.gz)](https://github.com/gezgin1314/GHOST-DEFENDER/releases/download/v1.1.0/ghost-defender-linux-v1.1.0.tar.gz)** • **[KVKK Aydınlatma Metni](legal/KVKK_AYDINLATMA_METNI.txt)** • **[EULA Lisans](legal/EULA_LISANS_SOZLESMESI.txt)**
 
@@ -81,6 +81,15 @@
 5. **Never-Kill, Parser Isolation, TUF & PII Gizlilik (`safety.rs`, `sandbox_worker.rs`, `updater.rs`, `privacy.rs`):**
    * Kritik OS süreçlerini ve anti-cheat sistemlerini asla sonlandırmaz; komut satırındaki şifre ve API anahtarlarını (`--password`, `--token`, `Bearer `) SQLite günlüğüne yazmadan önce `***` ile maskeler.
    * Ed25519 imzalı + TUF sürüm/zaman aşımı korumalı atomik güncelleme motoru.
+6. **YARA-lite Kural Motoru (`yara_lite.rs` + `config/yara/*.yar`):**
+   * Gerçek YARA söz diziminin pratik bir alt kümesini derleyip Aho-Corasick + regex ile tarar: metin (`nocase`, `wide`, `ascii`, `fullword`, `xor`, `base64`, `base64wide`), hex (`??`, `4?`, `[2-8]` atlamaları, `(AA|BB)`), regex, `N of them`, `$a at 0`, `#a > 3`, `@a[1]`, `uint16(0) == 0x5A4D`, `filesize`, kural referansları, `private`/`global` kurallar.
+   * 51 gömülü kural: Cobalt Strike / Sliver / Meterpreter, Mimikatz / Rubeus / SharpHound / Impacket, Remcos / njRAT / AsyncRAT, tarayıcı & kripto cüzdan hırsızları, PHP/ASPX/JSP webshell'leri, LNK / ISO / OneNote / HTML Smuggling teslimatları, fidye notları, BYOVD yükleyicileri, EDR killer'lar.
+   * Kurallar ham baytlarda **ve** çözülmüş script katmanlarında (Base64/UTF-16LE, `[char]`, `Chr()`, `fromCharCode`, ters çevrilmiş metin) ile ZIP arşivi içindeki dosyalarda çalışır. Gömülü paketler derleme sırasında XOR maskelenir; böylece motorun kendi ikilisi kendini tespit etmez.
+   * Kendi kurallarınızı `config/yara/` dizinine bırakın; `ghost-defender rules --test <dosya>` ile derleyip deneyin. Hatalı bir kural yalnızca kendisini düşürür.
+7. **Script Davranış Analizi (`script_analyzer.rs`):**
+   * PowerShell, Batch, VBS/JS/HTA, Bash, Python ve PHP için ağırlıklı puanlama: download-cradle, gizli pencere + bypass bayrakları, `-EncodedCommand`, reflektif .NET yükleme, WMI/Run-key/zamanlanmış görev kalıcılığı, Defender kurcalama, reverse shell (`/dev/tcp`, netcat, socat, Python), `curl | sh`, `/etc/ld.so.preload` kancası, madenci yapılandırması, katmanlı PHP decode-eval; sembol yoğunluğu ve dev satır gibi istatistiksel gizleme sinyalleri.
+8. **Silahlandırılmış Belge Analizi (`doc_analyzer.rs`):**
+   * OOXML: otomatik çalışan VBA makroları, Excel 4.0 (XLM) makro sayfaları, uzaktan şablon enjeksiyonu (T1221), Follina `ms-msdt`/`mhtml` (CVE-2022-30190), DDE alanları, gömülü yürütülebilir paketler. OLE2/RTF: Equation Editor istismarı (CVE-2017-11882), otomatik güncellenen nesneler. PDF: `/Launch`, `/OpenAction` + JavaScript istismar ilkelleri, `#xx` ile gizlenmiş eylem adları, otomatik açılan gömülü dosyalar.
 
 ---
 
@@ -126,9 +135,14 @@ chmod +x scripts/build-android.sh
 ## Doğrulama ve Testler
 
 ```bash
-cargo test -p ghost-engine --test security_suite
+cargo test -p ghost-engine
 ```
-10/10 entegrasyon testi doğrulanmıştır: *AES-256-GCM Karantina & Geri Yükleme, Magic Bytes & Unicode RLO, DNS DGA & Cobalt Strike JA3, InfoStealer Kalkanı, Never-Kill OS & Riot Vanguard/Antigravity Koruması, PII Maskeleme, TUF Downgrade Engeli, Sigma LOLBins & Kill-Chain, Gömülü 3.806+ IOC Doğrulaması.*
+37 test (20 birim + 17 entegrasyon): *AES-256-GCM Karantina & Geri Yükleme, Magic Bytes & Unicode RLO, DNS DGA & Cobalt Strike JA3, InfoStealer Kalkanı, Never-Kill OS & Riot Vanguard/Antigravity Koruması, PII Maskeleme, TUF Downgrade Engeli, Sigma LOLBins & Kill-Chain, Gömülü 3.806+ IOC Doğrulaması, YARA-lite söz dizimi/modifikatörler, çözülmüş script katmanlarında ve arşivlerde YARA, makro/şablon enjeksiyonu/Follina/PDF analizi ve zararsız dosyalarda sıfır yanlış pozitif.*
+
+```bash
+# Kural paketlerini doğrula ve bir dosyayı kanıtlarıyla test et
+ghost-defender rules --test şüpheli_dosya.php
+```
 
 ---
 

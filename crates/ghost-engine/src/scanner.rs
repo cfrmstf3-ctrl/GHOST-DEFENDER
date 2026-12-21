@@ -1,6 +1,9 @@
 use crate::bloom::BloomFilter;
 use crate::cache::ScanCache;
+use crate::doc_analyzer::{analyze_document, DocSeverity};
 use crate::ml::{BinaryFeatures, LocalMlScorer};
+use crate::script_analyzer::{analyze_script, ScriptLang};
+use crate::yara_lite::{PatternMatch, PatternRuleSet};
 use anyhow::Result;
 use chrono::Utc;
 use ghost_common::{RuleSet, Severity, ThreatAlert, Verdict};
@@ -112,6 +115,35 @@ pub struct StaticScanner {
     trusted_paths: Vec<String>,
     entropy_threshold: f64,
     quarantine_score_threshold: u32,
+    pattern_rules: Arc<PatternRuleSet>,
+    /// Canonical paths of GHOST DEFENDER's own binaries. They legitimately embed every
+    /// detection indicator, so scanning them would always self-flag.
+    self_binaries: Arc<HashSet<PathBuf>>,
+}
+
+/// Canonical path of the running executable plus sibling `ghost-defender*` binaries in its directory.
+fn own_binaries() -> Arc<HashSet<PathBuf>> {
+    static OWN: std::sync::OnceLock<Arc<HashSet<PathBuf>>> = std::sync::OnceLock::new();
+    OWN.get_or_init(|| {
+        let mut set = HashSet::new();
+        if let Some(exe) = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()) {
+            if let Some(dir) = exe.parent() {
+                if let Ok(rd) = std::fs::read_dir(dir) {
+                    for e in rd.flatten() {
+                        let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+                        if name.starts_with("ghost-defender") || name.starts_with("ghostdefender") {
+                            if let Ok(p) = e.path().canonicalize() {
+                                set.insert(p);
+                            }
+                        }
+                    }
+                }
+            }
+            set.insert(exe);
+        }
+        Arc::new(set)
+    })
+    .clone()
 }
 
 impl StaticScanner {
@@ -147,7 +179,19 @@ impl StaticScanner {
                 .collect(),
             entropy_threshold,
             quarantine_score_threshold,
+            pattern_rules: PatternRuleSet::shared_builtin(),
+            self_binaries: own_binaries(),
         }
+    }
+
+    /// Replaces the YARA-lite rule set (defaults to the embedded GHOST DEFENDER packs).
+    pub fn with_pattern_rules(mut self, rules: Arc<PatternRuleSet>) -> Self {
+        self.pattern_rules = rules;
+        self
+    }
+
+    pub fn pattern_rule_count(&self) -> usize {
+        self.pattern_rules.rule_count()
     }
 
     fn is_trusted_fast_path(&self, path_str: &str) -> bool {
@@ -196,12 +240,16 @@ impl StaticScanner {
             });
         }
 
-        if size_bytes == 0 {
+        let is_self = path
+            .canonicalize()
+            .map(|c| self.self_binaries.contains(&c))
+            .unwrap_or(false);
+        if size_bytes == 0 || is_self {
             self.cache.record(path, &metadata, true, 0);
             return Ok(ScanReport {
                 path: path_str,
-                sha256: hex::encode(Sha256::digest([])),
-                size_bytes: 0,
+                sha256: if is_self { String::new() } else { hex::encode(Sha256::digest([])) },
+                size_bytes,
                 entropy: 0.0,
                 binary_format: BinaryFormat::Unknown,
                 ml_probability: 0.0,
@@ -326,7 +374,10 @@ impl StaticScanner {
             .and_then(|e| e.to_str())
             .map(|e| SCRIPT_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
             .unwrap_or(false);
-        let (lower_text, embedded_b64_pe, deobf_triggered) = if is_script_ext || raw_lower.contains("frombase64string") || raw_lower.contains("-enc") {
+        let raw_lower_len = raw_lower.len();
+        let extension = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase());
+        let script_lang = ScriptLang::detect(extension.as_deref(), &raw_lower);
+        let (mut lower_text, embedded_b64_pe, deobf_triggered) = if is_script_ext || raw_lower.contains("frombase64string") || raw_lower.contains("-enc") {
             let (expanded, has_pe, was_obf) = deobfuscate_and_expand_script(&raw_lower, inspect_slice);
             (expanded, has_pe, was_obf)
         } else {
@@ -355,6 +406,33 @@ impl StaticScanner {
 
         if deobf_triggered && is_script_ext {
             risk_score = risk_score.saturating_add(25);
+        }
+
+        // LAYER 1C: Script behaviour heuristics + char-code / reversed / hex-escape de-obfuscation
+        if is_script_ext || script_lang != ScriptLang::Unknown {
+            let analysis = analyze_script(script_lang, &lower_text, inspect_slice);
+            if !analysis.decoded_layers.is_empty() {
+                lower_text.push('\n');
+                lower_text.push_str(&analysis.decoded_layers.to_ascii_lowercase());
+            }
+            if analysis.is_suspicious() {
+                let malicious = analysis.is_malicious();
+                risk_score = risk_score.saturating_add(if malicious { analysis.score.min(85) } else { analysis.score / 2 });
+                let reasons: Vec<String> = analysis
+                    .indicators
+                    .iter()
+                    .map(|i| format!("{} (+{})", i.description, i.weight))
+                    .collect();
+                alerts.push(file_alert(
+                    if malicious { Severity::High } else { Severity::Medium },
+                    "GHOST-SCRIPT-HEUR",
+                    format!("{} Script Behaviour Heuristics ({:?})", if malicious { "Malicious" } else { "Suspicious" }, analysis.lang),
+                    format!("Script '{}' scored {}/100: {}", path_str, analysis.score, reasons.join("; ")),
+                    if analysis.score >= 80 { Verdict::Quarantine } else { Verdict::AlertOnly },
+                    &path_str,
+                    analysis.indicators.iter().max_by_key(|i| i.weight).map(|i| i.mitre.to_string()),
+                ));
+            }
         }
 
         for rule in &self.rules.signature_rules {
@@ -399,6 +477,45 @@ impl StaticScanner {
                     mitre_tactic: rule.mitre_tactic.clone(),
                 });
             }
+        }
+
+        // LAYER 1D: YARA-lite pattern rules over raw bytes and every de-obfuscated layer.
+        // Rule source files themselves are skipped (they legitimately contain every indicator).
+        if !matches!(extension.as_deref(), Some("yar") | Some("yara")) {
+            let mut matches = self.pattern_rules.scan_with_filesize(inspect_slice, size_bytes);
+            if lower_text.len() > raw_lower_len {
+                for m in self.pattern_rules.scan(lower_text[raw_lower_len..].as_bytes()) {
+                    if !matches.iter().any(|x| x.rule == m.rule) {
+                        matches.push(m);
+                    }
+                }
+            }
+            for m in &matches {
+                let (alert, pts) = pattern_match_alert(m, &path_str, None);
+                risk_score = risk_score.saturating_add(pts);
+                alerts.push(alert);
+            }
+        }
+
+        // LAYER 1E: Weaponized document analysis (OOXML / OLE2 / RTF / PDF)
+        let (_doc_kind, doc_findings) = analyze_document(data);
+        for f in doc_findings {
+            risk_score = risk_score.saturating_add(f.weight);
+            let severity = match f.severity {
+                DocSeverity::Critical => Severity::Critical,
+                DocSeverity::High => Severity::High,
+                DocSeverity::Medium => Severity::Medium,
+                DocSeverity::Low => Severity::Low,
+            };
+            alerts.push(file_alert(
+                severity,
+                f.rule_id,
+                f.title.to_string(),
+                format!("'{}': {}", path_str, f.detail),
+                if severity >= Severity::High { Verdict::Quarantine } else { Verdict::AlertOnly },
+                &path_str,
+                Some(f.mitre.to_string()),
+            ));
         }
 
         // LAYER 2 & 4: Static PE/ELF/Mach-O Analysis (goblin) + Offline Local ML Scorer
@@ -637,6 +754,12 @@ impl StaticScanner {
                 }
             }
 
+            for m in self.pattern_rules.scan(&inner_buf) {
+                let (alert, pts) = pattern_match_alert(&m, outer_path, Some(&inner_name));
+                *risk_score = risk_score.saturating_add(pts);
+                alerts.push(alert);
+            }
+
             // Recurse if inner entry is itself a ZIP archive
             if inner_buf.len() >= 4 && &inner_buf[0..4] == b"PK\x03\x04" {
                 self.inspect_zip_safe(
@@ -650,6 +773,81 @@ impl StaticScanner {
             }
         }
     }
+}
+
+fn file_alert(
+    severity: Severity,
+    rule_id: impl Into<String>,
+    title: String,
+    description: String,
+    verdict: Verdict,
+    path: &str,
+    mitre_tactic: Option<String>,
+) -> ThreatAlert {
+    ThreatAlert {
+        id: Uuid::new_v4(),
+        timestamp: Utc::now(),
+        severity,
+        rule_id: rule_id.into(),
+        title,
+        description,
+        verdict,
+        pid: None,
+        target_path: Some(path.to_string()),
+        remote_addr: None,
+        mitre_tactic,
+    }
+}
+
+/// Converts a YARA-lite match into an alert, honouring the rule's `severity`, `verdict`,
+/// `description` and `mitre` meta fields. Returns the alert and its risk-score contribution.
+fn pattern_match_alert(m: &PatternMatch, path: &str, inner_entry: Option<&str>) -> (ThreatAlert, u32) {
+    let severity = match m.meta_str("severity").map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("critical") => Severity::Critical,
+        Some("medium") => Severity::Medium,
+        Some("low") => Severity::Low,
+        Some("info") => Severity::Info,
+        _ => Severity::High,
+    };
+    let verdict = match m.meta_str("verdict").map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("alert_only") | Some("alert") => Verdict::AlertOnly,
+        Some("quarantine") => Verdict::Quarantine,
+        Some("block") => Verdict::Block,
+        _ if severity >= Severity::High => Verdict::Quarantine,
+        _ => Verdict::AlertOnly,
+    };
+    let points = match severity {
+        Severity::Critical => 85,
+        Severity::High => 60,
+        Severity::Medium => 35,
+        _ => 15,
+    };
+    let evidence: Vec<String> = m
+        .strings
+        .iter()
+        .take(4)
+        .map(|h| format!("{}@0x{:x} \"{}\"", h.id, h.offset, h.preview))
+        .collect();
+    let mut title = m.meta_str("description").unwrap_or(&m.rule).to_string();
+    if let Some(inner) = inner_entry {
+        title = format!("{} (Inside Archive: {})", title, inner);
+    }
+    let alert = file_alert(
+        severity,
+        format!("YARA-{}", m.rule),
+        title,
+        format!(
+            "'{}' matched pattern rule {}{}{}",
+            path,
+            m.rule,
+            if m.tags.is_empty() { String::new() } else { format!(" [{}]", m.tags.join(", ")) },
+            if evidence.is_empty() { String::new() } else { format!(": {}", evidence.join(", ")) }
+        ),
+        verdict,
+        path,
+        m.meta_str("mitre").map(|s| s.to_string()),
+    );
+    (alert, points)
 }
 
 /// Detects Unicode Right-to-Left Override (U+202E) and bidirectional spoofing controls.

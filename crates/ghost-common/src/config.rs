@@ -18,6 +18,13 @@ pub struct GhostConfig {
     pub trusted_paths: Vec<String>,
     pub watched_directories: Vec<PathBuf>,
     pub process_poll_interval_ms: u64,
+    /// Directory of `.yar` pattern rules compiled by the YARA-lite engine.
+    #[serde(default = "default_yara_rules_dir")]
+    pub yara_rules_dir: PathBuf,
+}
+
+fn default_yara_rules_dir() -> PathBuf {
+    PathBuf::from("config/yara")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,16 +54,7 @@ impl Default for GhostConfig {
             max_scanner_threads: 4,
             composite_block_score: 70,
             composite_quarantine_score: 85,
-            anti_ransomware: AntiRansomwareConfig {
-                enabled: true,
-                entropy_threshold: 7.45,
-                mass_modify_threshold: 25,
-                mass_modify_window_secs: 5,
-                deploy_honeypots: true,
-                honeypot_filename: ".ghost_canary_do_not_modify.docx".to_string(),
-                rollback_enabled: true,
-                max_rollback_file_mb: 32,
-            },
+            anti_ransomware: AntiRansomwareConfig::default(),
             quarantine_dir: PathBuf::from("quarantine_vault"),
             rollback_cache_dir: PathBuf::from("rollback_cache"),
             forensics_db_path: PathBuf::from("forensics/ghost_forensics.db"),
@@ -69,6 +67,22 @@ impl Default for GhostConfig {
             ],
             watched_directories: default_watch,
             process_poll_interval_ms: 1000,
+            yara_rules_dir: default_yara_rules_dir(),
+        }
+    }
+}
+
+impl Default for AntiRansomwareConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            entropy_threshold: 7.45,
+            mass_modify_threshold: 25,
+            mass_modify_window_secs: 5,
+            deploy_honeypots: true,
+            honeypot_filename: ".ghost_canary_do_not_modify.docx".to_string(),
+            rollback_enabled: true,
+            max_rollback_file_mb: 32,
         }
     }
 }
