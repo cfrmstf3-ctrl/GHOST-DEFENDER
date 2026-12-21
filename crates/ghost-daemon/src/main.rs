@@ -6,8 +6,8 @@ use ghost_common::{EventPayload, GhostConfig, RuleSet, SecurityEvent, ThreatAler
 use ghost_engine::{
     detect_live_c2_alerts, threat_intel_stats, AntiRansomwareShield, BehavioralEngine,
     CredentialShield, FirmwareByovdGuard, ForensicsStore, KillChainCorrelator, NetworkIntelEngine,
-    PersistenceGuard, QuarantineVault, RamPatrolSquad, SafetyGuard, SigmaEngine, SignedUpdater,
-    StaticScanner,
+    PatternRuleSet, PersistenceGuard, QuarantineVault, RamPatrolSquad, SafetyGuard, SigmaEngine,
+    SignedUpdater, StaticScanner,
 };
 use ghost_platform::{create_backend, ipc, monitor, PlatformBackend};
 use std::fs;
@@ -85,6 +85,25 @@ enum Commands {
     Persistence,
     /// Run an immediate RAM & Rootkit Patrol sweep (unbacked RWX shellcode & hidden PIDs)
     Patrol,
+    /// Compile & validate YARA-lite rule packs (built-in + `yara_rules_dir`), optionally test a file
+    Rules {
+        /// Extra .yar file to compile alongside the configured packs
+        #[arg(long)]
+        file: Option<PathBuf>,
+        /// Run the compiled rules against this file and print every match with evidence
+        #[arg(long)]
+        test: Option<PathBuf>,
+    },
+}
+
+/// Compiles the embedded YARA-lite packs plus any `.yar` files in the configured directory,
+/// logging (not failing on) broken rules.
+fn load_pattern_rules(config: &GhostConfig) -> Arc<PatternRuleSet> {
+    let (set, errors) = PatternRuleSet::builtin_with_dir(Some(&config.yara_rules_dir));
+    for e in &errors {
+        warn!("YARA-lite rule skipped: {}", e);
+    }
+    Arc::new(set)
 }
 
 #[derive(Subcommand)]
@@ -254,6 +273,11 @@ async fn main() -> Result<()> {
             println!("EDR Rules       : {}", rules.behavioral_rules.len());
             println!("Sigma Rules     : {}", sigma.rule_count());
             println!(
+                "YARA-lite Rules : {} (embedded packs + {})",
+                load_pattern_rules(&config).rule_count(),
+                config.yara_rules_dir.display()
+            );
+            println!(
                 "Threat Intel DB : {} C2 IPs | {} JA3 C2 Hashes | {} BYOVD Driver Hashes",
                 ti.c2_ips + rules.blocked_ips.len(),
                 ti.ja3_fingerprints,
@@ -270,7 +294,8 @@ async fn main() -> Result<()> {
                 config.anti_ransomware.entropy_threshold,
                 config.trusted_paths.clone(),
                 config.composite_quarantine_score,
-            );
+            )
+            .with_pattern_rules(load_pattern_rules(&config));
 
             let files: Vec<PathBuf> = WalkDir::new(&path)
                 .into_iter()
@@ -319,7 +344,8 @@ async fn main() -> Result<()> {
                 config.anti_ransomware.entropy_threshold,
                 config.trusted_paths.clone(),
                 config.composite_quarantine_score,
-            );
+            )
+            .with_pattern_rules(load_pattern_rules(&config));
             let edr = BehavioralEngine::new(rules.clone());
             let sigma = SigmaEngine::new();
             let mut killchain = KillChainCorrelator::new();
@@ -688,6 +714,44 @@ async fn main() -> Result<()> {
             println!("Hidden PIDs Flagged : {}", report.hidden_pids_found);
             for alert in &report.alerts {
                 enforce_alert(alert, config.enforce_mode, &safety, backend.as_ref(), &vault, &forensics);
+            }
+        }
+
+        Commands::Rules { file, test } => {
+            let extra: Vec<PathBuf> = file.into_iter().collect();
+            let (set, errors) = PatternRuleSet::load(Some(&config.yara_rules_dir), &extra);
+            println!("=== YARA-LITE RULES ===");
+            println!("Compiled rules : {}", set.rule_count());
+            println!("Rule directory : {}", config.yara_rules_dir.display());
+            if errors.is_empty() {
+                println!("Errors         : none");
+            } else {
+                println!("Errors         : {}", errors.len());
+                for e in &errors {
+                    println!("  ✗ {}", e);
+                }
+            }
+            if let Some(target) = test {
+                let data = fs::read(&target)?;
+                let matches = set.scan(&data);
+                println!("\nTest target    : {} ({} bytes)", target.display(), data.len());
+                if matches.is_empty() {
+                    println!("No rule matched.");
+                }
+                for m in &matches {
+                    println!(
+                        "  ✓ {} [{}] — {}",
+                        m.rule,
+                        m.meta_str("severity").unwrap_or("high"),
+                        m.meta_str("description").unwrap_or("")
+                    );
+                    for h in &m.strings {
+                        println!("      {} @ 0x{:x}: {}", h.id, h.offset, h.preview);
+                    }
+                }
+            }
+            if !errors.is_empty() {
+                return Err(anyhow!("{} rule(s) failed to compile", errors.len()));
             }
         }
     }

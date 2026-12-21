@@ -9,6 +9,8 @@ quarantine_dir = "quarantine_vault"
 rollback_cache_dir = "rollback_cache"
 forensics_db_path = "forensics/ghost_forensics.db"
 rules_path = "config/rules.json"
+# Extra YARA-lite rule files (*.yar / *.yara). Files named like a built-in pack replace it.
+yara_rules_dir = "config/yara"
 process_poll_interval_ms = 1000
 
 # Optional Ed25519 public key (hex) for verifying signed atomic rule/model updates
