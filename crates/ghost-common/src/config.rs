@@ -41,11 +41,8 @@ pub struct AntiRansomwareConfig {
 
 impl Default for GhostConfig {
     fn default() -> Self {
-        let default_watch = if cfg!(target_os = "windows") {
-            vec![PathBuf::from("C:\\Users")]
-        } else {
-            vec![PathBuf::from("/home"), PathBuf::from("/tmp")]
-        };
+        // The daemon adds the user's Desktop, Documents and Downloads itself.
+        let default_watch = Vec::new();
 
         Self {
             node_name: "ghost-node-01".to_string(),

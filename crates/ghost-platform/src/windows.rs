@@ -21,18 +21,46 @@ impl WindowsBackend {
     }
 }
 
+/// Calls an ntdll function of the form `NTSTATUS f(HANDLE process)`.
+fn call_ntdll_on_process(function: &[u8], pid: u32) -> Result<()> {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+    type ProcessFn = unsafe extern "system" fn(isize) -> i32;
+    assert_eq!(function.last(), Some(&0), "name must be NUL-terminated");
+    let label = String::from_utf8_lossy(&function[..function.len() - 1]).into_owned();
+    unsafe {
+        let ntdll = GetModuleHandleA(b"ntdll.dll\0".as_ptr());
+        if ntdll.is_null() {
+            return Err(anyhow!("ntdll.dll is not loaded"));
+        }
+        let Some(address) = GetProcAddress(ntdll, function.as_ptr()) else {
+            return Err(anyhow!("{} not found", label));
+        };
+        let call: ProcessFn = std::mem::transmute(address);
+        let handle = OpenProcess(PROCESS_SUSPEND_RESUME, 0, pid);
+        if handle.is_null() {
+            return Err(anyhow!("cannot open PID {} for {}", pid, label));
+        }
+        let status = call(handle as isize);
+        CloseHandle(handle);
+        if status != 0 {
+            return Err(anyhow!("{} returned 0x{:08X} for PID {}", label, status, pid));
+        }
+    }
+    Ok(())
+}
+
 impl PlatformBackend for WindowsBackend {
     fn kernel_status(&self) -> KernelStatus {
         let connected = Self::probe_kernel_driver();
         KernelStatus {
             os: "Windows",
-            backend_name: "GhostDefender.sys (Minifilter + ObCallbacks + WFP)",
+            backend_name: "User mode (AMSI, Authenticode, Restart Manager, Event Log)",
             kernel_connected: connected,
             detail: if connected {
                 format!("Connected to kernel device {}", DRIVER_DEVICE_PATH)
             } else {
                 format!(
-                    "Kernel driver {} not loaded — running in User-Mode EDR fallback",
+                    "Kernel driver {} is not installed. Protection runs in user mode.",
                     DRIVER_DEVICE_PATH
                 )
             },
@@ -58,39 +86,11 @@ impl PlatformBackend for WindowsBackend {
     }
 
     fn suspend_process(&self, pid: u32) -> Result<()> {
-        use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+        call_ntdll_on_process(b"NtSuspendProcess\0", pid)
+    }
 
-        type NtSuspendProcessFn = unsafe extern "system" fn(isize) -> i32;
-
-        unsafe {
-            let ntdll = GetModuleHandleA(b"ntdll.dll\0".as_ptr());
-            if ntdll.is_null() {
-                return Err(anyhow!("could not resolve ntdll.dll for NtSuspendProcess"));
-            }
-            let proc_addr = GetProcAddress(ntdll, b"NtSuspendProcess\0".as_ptr());
-            let Some(func_ptr) = proc_addr else {
-                return Err(anyhow!("NtSuspendProcess export not found"));
-            };
-            let nt_suspend: NtSuspendProcessFn = std::mem::transmute(func_ptr);
-
-            let handle = OpenProcess(PROCESS_SUSPEND_RESUME, 0, pid);
-            if handle.is_null() {
-                return Err(anyhow!(
-                    "OpenProcess(PROCESS_SUSPEND_RESUME) failed for PID {}",
-                    pid
-                ));
-            }
-            let status = nt_suspend(handle as isize);
-            CloseHandle(handle);
-            if status != 0 {
-                return Err(anyhow!(
-                    "NtSuspendProcess returned NTSTATUS 0x{:08X} for PID {}",
-                    status,
-                    pid
-                ));
-            }
-        }
-        Ok(())
+    fn resume_process(&self, pid: u32) -> Result<()> {
+        call_ntdll_on_process(b"NtResumeProcess\0", pid)
     }
 
     fn block_remote_ip(&self, ip: &str) -> Result<()> {
@@ -108,7 +108,7 @@ impl PlatformBackend for WindowsBackend {
             ])
             .status()?;
         if !status.success() {
-            return Err(anyhow!("netsh firewall block failed for IP {}", ip));
+            return Err(anyhow!("netsh firewall block failed for IP {} (administrator rights are required)", ip));
         }
         Ok(())
     }
@@ -126,5 +126,30 @@ impl PlatformBackend for WindowsBackend {
             return Err(anyhow!("failed to set Windows host network isolation={}", isolated));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_process_can_be_paused_and_resumed() {
+        // ping runs for about two seconds.
+        let mut child = Command::new("ping")
+            .args(["-n", "3", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let b = WindowsBackend::new();
+        b.suspend_process(child.id()).unwrap();
+        std::thread::sleep(Duration::from_secs(4));
+        let paused = child.try_wait().unwrap().is_none();
+        b.resume_process(child.id()).unwrap();
+        std::thread::sleep(Duration::from_secs(4));
+        let finished = child.try_wait().unwrap().is_some();
+        let _ = child.kill();
+        assert!(paused && finished);
     }
 }

@@ -69,36 +69,32 @@
 
 ## Temel Güvenlik Katmanları
 
-1. **7/24 Otonom Polis Devriyesi (`patrol_24_7.rs` & `KernelPatrol.cpp`):**
-   * RAM'de diske karşılığı olmayan `RWX` shellcode ve `/memfd:` ELF taraması, gizli Linux rootkit PID tespiti, Windows Ring-0 hook bütünlüğü denetimi.
-2. **InfoStealer & Kimlik Bilgisi Kalkanı (`cred_shield.rs` & `ProcessProtect.cpp`):**
-   * Chrome, Edge, Brave (`Login Data`, `Cookies`), Firefox (`logins.json`, `key4.db`), `~/.ssh/`, `~/.aws/`, `~/.gnupg/` ve kripto cüzdan dosyalarına yetkisiz erişimi engeller.
-   * Windows çekirdeğinde `lsass.exe` bellek dökümünü (`PROCESS_VM_READ`) reddeder; kripto pano hırsızlarını (Clipper) yakalar.
-3. **Ransomware Canary & Otomatik Rollback (`ransomware.rs`):**
-   * İzlenen dizinlere alfabetik baş/orta/son tuzak dosyaları yerleştirir; saldırı anında gölge önbellekten (`rollback_cache`) dosyaları otomatik geri yükler.
-4. **Arşiv, Magic Bytes & Unicode RLO Koruması (`scanner.rs`):**
-   * `.jpg`/`.pdf` içine gizlenen `MZ`/`ELF` ikili dosyalarını, `U+202E` sağdan-sola gizli karakter sahtekarlığını ve Zip Bomb (maks. 3 katman, 100 MB, 100x sıkıştırma oranı) saldırılarını yakalar.
-5. **Never-Kill, Parser Isolation, TUF & PII Gizlilik (`safety.rs`, `sandbox_worker.rs`, `updater.rs`, `privacy.rs`):**
-   * Kritik OS süreçlerini ve anti-cheat sistemlerini asla sonlandırmaz; komut satırındaki şifre ve API anahtarlarını (`--password`, `--token`, `Bearer `) SQLite günlüğüne yazmadan önce `***` ile maskeler.
-   * Ed25519 imzalı + TUF sürüm/zaman aşımı korumalı atomik güncelleme motoru.
-6. **YARA-lite Kural Motoru (`yara_lite.rs` + `config/yara/*.yar`):**
-   * Gerçek YARA söz diziminin pratik bir alt kümesini derleyip Aho-Corasick + regex ile tarar: metin (`nocase`, `wide`, `ascii`, `fullword`, `xor`, `base64`, `base64wide`), hex (`??`, `4?`, `[2-8]` atlamaları, `(AA|BB)`), regex, `N of them`, `$a at 0`, `#a > 3`, `@a[1]`, `uint16(0) == 0x5A4D`, `filesize`, kural referansları, `private`/`global` kurallar.
-   * 51 gömülü kural: Cobalt Strike / Sliver / Meterpreter, Mimikatz / Rubeus / SharpHound / Impacket, Remcos / njRAT / AsyncRAT, tarayıcı & kripto cüzdan hırsızları, PHP/ASPX/JSP webshell'leri, LNK / ISO / OneNote / HTML Smuggling teslimatları, fidye notları, BYOVD yükleyicileri, EDR killer'lar.
-   * Kurallar ham baytlarda **ve** çözülmüş script katmanlarında (Base64/UTF-16LE, `[char]`, `Chr()`, `fromCharCode`, ters çevrilmiş metin) ile ZIP arşivi içindeki dosyalarda çalışır. Gömülü paketler derleme sırasında XOR maskelenir; böylece motorun kendi ikilisi kendini tespit etmez.
-   * Kendi kurallarınızı `config/yara/` dizinine bırakın; `ghost-defender rules --test <dosya>` ile derleyip deneyin. Hatalı bir kural yalnızca kendisini düşürür.
-7. **Script Davranış Analizi (`script_analyzer.rs`):**
-   * PowerShell, Batch, VBS/JS/HTA, Bash, Python ve PHP için ağırlıklı puanlama: download-cradle, gizli pencere + bypass bayrakları, `-EncodedCommand`, reflektif .NET yükleme, WMI/Run-key/zamanlanmış görev kalıcılığı, Defender kurcalama, reverse shell (`/dev/tcp`, netcat, socat, Python), `curl | sh`, `/etc/ld.so.preload` kancası, madenci yapılandırması, katmanlı PHP decode-eval; sembol yoğunluğu ve dev satır gibi istatistiksel gizleme sinyalleri.
-8. **Silahlandırılmış Belge Analizi (`doc_analyzer.rs`):**
-   * OOXML: otomatik çalışan VBA makroları, Excel 4.0 (XLM) makro sayfaları, uzaktan şablon enjeksiyonu (T1221), Follina `ms-msdt`/`mhtml` (CVE-2022-30190), DDE alanları, gömülü yürütülebilir paketler. OLE2/RTF: Equation Editor istismarı (CVE-2017-11882), otomatik güncellenen nesneler. PDF: `/Launch`, `/OpenAction` + JavaScript istismar ilkelleri, `#xx` ile gizlenmiş eylem adları, otomatik açılan gömülü dosyalar.
+Windows sürümü **kullanıcı modunda** çalışır. `kernel/` altındaki sürücü kodu kurulum paketine dahil değildir: Windows'ta yüklenebilmesi için WDK ile derlenmesi ve Microsoft tarafından imzalanması gerekir. Ghost Defender, Windows Defender'ın yerine geçmez, onunla birlikte çalışır.
+
+1. **Dosya tarama (`scanner.rs`, `os_security.rs`):**
+   * Dosyayı kurulu antivirüsün imza veritabanına sorar (AMSI). AMSI yanıt vermezse program, script ve arşivler için Microsoft Defender'ın komut satırı tarayıcısını kullanır.
+   * Yalnızca kesin bulgular dosyayı karantinaya alır: antivirüs tespiti, bilinen zararlı özet, sahte uzantı, yüksek puanlı script, silahlandırılmış belge. Bir programın içinde geçen metinler sadece uyarı üretir.
+   * Geçerli dijital imzası olan programlarda sezgisel uyarılar gösterilmez.
+2. **Fidye yazılımı koruması (`ransomware.rs`):**
+   * Değişen dosya sayısına değil, belgelerin içeriğinin şifrelenmiş veriye dönüşüp dönüşmediğine bakar. 30 saniyede üç belge şifrelenirse alarm verir.
+   * En olası programı bulup duraklatır. **Hiçbir dosyayı kendiliğinden geri yüklemez:** hasarlı dosyaları listeler, onayınızı bekler ve değiştirdiği her dosyanın son hâlini `rollback_cache/previous_versions` altında saklar.
+   * Masaüstü, Belgeler ve İndirilenler'de üç klasör derinliğe ve 32 MB'a kadar olan dosyalar yedeklenir.
+   * Komut satırı: `ghost-defender rollback show | restore | dismiss`
+3. **Tarayıcı şifreleri (`cred_shield.rs`):**
+   * Chrome, Edge, Brave ve Firefox şifre dosyalarını ve SSH anahtarlarını açık tutan yabancı programları iki saniyede bir arar. Çok kısa süren okumalar gözden kaçabilir.
+4. **PowerShell izleme:** Çalışan script bloklarını Windows olay günlüğünden (4104) okuyup puanlar. Uyarı verir, engellemez.
+5. **Süreç ve ağ izleme (`sigma.rs`, `edr.rs`, `live_net.rs`):**
+   * Bilinen saldırı komutlarını tanır. Yalnızca kritik kurallar programı sonlandırır.
+   * Listelenmiş IP'lere giden bağlantılar için güvenlik duvarı kuralı ekler (yönetici yetkisi gerekir). Şüpheli port numarası tek başına yalnızca uyarıdır.
+6. **YARA-lite, script ve belge analizi (`yara_lite.rs`, `script_analyzer.rs`, `doc_analyzer.rs`):**
+   * 51 gömülü kural, gizlenmiş script çözme, Office makrosu / şablon enjeksiyonu / PDF analizi. Kendi kurallarınızı `config/yara/` dizinine ekleyebilirsiniz.
+7. **Karantina:** AES-256-GCM ile şifrelenir ve geri alınabilir.
 
 ---
 
 ## Tehdit İstihbaratı
 
-GHOST DEFENDER v1.1.0, çevrimdışı gömülü **3.806+ gerçek açık kaynak IOC** ile gelir:
-* **1.791 Aktif C2 / Zararlı IP:** Abuse.ch Feodo Tracker + Proofpoint Emerging Threats
-* **97 Zararlı TLS JA3 Parmak İzi:** Abuse.ch SSLBL + Cobalt Strike / Metasploit / Sliver / TrickBot
-* **1.918 Zafiyetli BYOVD Sürücü SHA-256 Özeti:** GitHub `magicsword-io/LOLDrivers`
+Çevrimdışı gömülü listeler: 1.791 zararlı IP, 97 TLS JA3 parmak izi, 1.918 zafiyetli sürücü özeti. JA3 ve DGA kontrolleri elle çalıştırılır, ağ trafiği otomatik incelenmez. Zararlı dosya tanıma kurulu antivirüsün veritabanına dayanır.
 
 ---
 

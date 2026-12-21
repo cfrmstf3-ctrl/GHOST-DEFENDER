@@ -1,5 +1,6 @@
 use chrono::Utc;
 use ghost_common::{Severity, ThreatAlert, Verdict};
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 struct ProtectedCredRule {
@@ -76,6 +77,79 @@ const CREDENTIAL_RULES: &[ProtectedCredRule] = &[
 pub struct CredentialShield;
 
 impl CredentialShield {
+    /// Password and cookie stores that exist for the current user.
+    pub fn protected_files() -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
+        let children = |p: PathBuf| std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path());
+        if let Some(local) = env("LOCALAPPDATA") {
+            for browser in [r"Google\Chrome", r"Microsoft\Edge", r"BraveSoftware\Brave-Browser"] {
+                for profile in children(local.join(browser).join("User Data")) {
+                    out.push(profile.join("Login Data"));
+                    out.push(profile.join("Network").join("Cookies"));
+                }
+            }
+        }
+        if let Some(roaming) = env("APPDATA") {
+            for profile in children(roaming.join(r"Mozilla\Firefox\Profiles")) {
+                out.push(profile.join("logins.json"));
+                out.push(profile.join("key4.db"));
+            }
+        }
+        if let Some(home) = env("USERPROFILE").or_else(|| env("HOME")) {
+            out.extend(children(home.join(".ssh")).filter(|p| {
+                p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("id_")) && p.extension().is_none()
+            }));
+        }
+        out.retain(|p| p.is_file());
+        out
+    }
+
+    /// Reports programs that hold a password store open but do not own it. This sees files that
+    /// are open at the moment of the check; a very short read can go unnoticed.
+    pub fn sweep(files: &[PathBuf]) -> Vec<ThreatAlert> {
+        let all: Vec<&Path> = files.iter().map(|p| p.as_path()).collect();
+        if crate::os_security::processes_using(&all).is_empty() {
+            return Vec::new();
+        }
+        let mut sys = sysinfo::System::new();
+        let mut alerts = Vec::new();
+        for file in files {
+            for user in crate::os_security::processes_using(&[file.as_path()]) {
+                if user.pid == std::process::id() {
+                    continue;
+                }
+                let pid = sysinfo::Pid::from_u32(user.pid);
+                if sys.process(pid).is_none() {
+                    sys.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]));
+                }
+                let Some(exe) = sys.process(pid).and_then(|p| p.exe()).map(|e| e.to_path_buf()) else {
+                    continue;
+                };
+                let exe_text = exe.to_string_lossy().into_owned();
+                // Windows itself indexes and backs up these folders, but script hosts have no
+                // reason to read them.
+                let exe_lower = exe_text.to_ascii_lowercase();
+                let in_windows = exe_lower.starts_with(r"c:\windows\");
+                let script_host = ["powershell.exe", "wscript.exe", "cscript.exe", "mshta.exe", "cmd.exe", "rundll32.exe"]
+                    .iter()
+                    .any(|h| exe_lower.ends_with(h));
+                if in_windows && !script_host {
+                    continue;
+                }
+                if let Some(mut a) = Self::inspect_credential_access(user.pid, &exe_text, &file.to_string_lossy()) {
+                    if in_windows || crate::os_security::has_trusted_signature(&exe) {
+                        a.severity = Severity::Medium;
+                        a.verdict = Verdict::AlertOnly;
+                    }
+                    a.target_path = Some(exe_text);
+                    alerts.push(a);
+                }
+            }
+        }
+        alerts
+    }
+
     /// Checks if `process_name` (PID `pid`) is authorized to access `file_path`.
     /// Returns a `Critical` InfoStealer alert if an unauthorized process touches browser/SSH/wallet data.
     pub fn inspect_credential_access(
@@ -87,7 +161,9 @@ impl CredentialShield {
         let proc_l = process_name.to_ascii_lowercase();
 
         // Ignore Ghost Defender itself
-        if proc_l.contains("ghost-defender") {
+        // By file name: a folder of that name must not exempt the programs inside it.
+        let proc_file = proc_l.rsplit(['\\', '/']).next().unwrap_or(&proc_l);
+        if proc_file.starts_with("ghost-defender") {
             return None;
         }
 
@@ -113,7 +189,7 @@ impl CredentialShield {
             let authorized = rule
                 .allowed_owners
                 .iter()
-                .any(|owner| proc_l.ends_with(owner));
+                .any(|owner| proc_file == *owner);
 
             if !authorized {
                 return Some(ThreatAlert {
@@ -121,7 +197,7 @@ impl CredentialShield {
                     timestamp: Utc::now(),
                     severity: Severity::Critical,
                     rule_id: "GHOST-INFOSTEALER-CRED".to_string(),
-                    title: format!("InfoStealer Blocked: Unauthorized Access to {}", rule.category),
+                    title: format!("Unknown Program Opened {}", rule.category),
                     description: format!(
                         "Untrusted process '{}' (PID {}) attempted to read protected credential store '{}'.",
                         process_name, pid, file_path

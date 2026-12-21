@@ -53,12 +53,23 @@ pub fn spawn_gui_api(state: Arc<GuiApiState>) -> tokio::task::JoinHandle<()> {
                 let method = parts.next().unwrap_or("GET");
                 let path = parts.next().unwrap_or("/");
 
-                let body = handle_route(method, path, &st);
+                // Read-only API for local programs. Refusing foreign Host headers stops web
+                // pages from reaching it through DNS rebinding.
+                let host_ok = req.lines().any(|l| {
+                    l.split_once(':').is_some_and(|(k, v)| {
+                        k.eq_ignore_ascii_case("host") && matches!(v.trim(), "127.0.0.1:7878" | "localhost:7878")
+                    })
+                });
+                if !host_ok || method != "GET" {
+                    let _ = socket
+                        .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                        .await;
+                    return;
+                }
+                let body = handle_route(path, &st);
                 let resp = format!(
                     "HTTP/1.1 200 OK\r\n\
                      Content-Type: application/json\r\n\
-                     Access-Control-Allow-Origin: *\r\n\
-                     Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
                      Content-Length: {}\r\n\
                      Connection: close\r\n\r\n{}",
                     body.len(),
@@ -70,11 +81,7 @@ pub fn spawn_gui_api(state: Arc<GuiApiState>) -> tokio::task::JoinHandle<()> {
     })
 }
 
-fn handle_route(method: &str, path: &str, st: &GuiApiState) -> String {
-    if method == "OPTIONS" {
-        return "{}".to_string();
-    }
-
+fn handle_route(path: &str, st: &GuiApiState) -> String {
     if path == "/api/status" {
         let ks = st.backend.kernel_status();
         let isolated = *st.isolated.lock().unwrap();
@@ -166,16 +173,6 @@ fn handle_route(method: &str, path: &str, st: &GuiApiState) -> String {
             "match_title": alert.map(|a| a.title),
         })
         .to_string();
-    }
-
-    if path == "/api/isolate/toggle" {
-        let mut iso = st.isolated.lock().unwrap();
-        let next = !*iso;
-        let ok = st.backend.set_host_isolation(next).is_ok();
-        if ok {
-            *iso = next;
-        }
-        return json!({ "ok": ok, "host_isolated": *iso }).to_string();
     }
 
     json!({ "ok": true, "service": "ghost-defender-api" }).to_string()

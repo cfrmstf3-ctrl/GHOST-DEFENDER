@@ -98,7 +98,8 @@ impl BehavioralEngine {
                     "Process {} (PID {}) used {} caret/backtick obfuscation tokens in command line.",
                     ev.image_path, ev.pid, obf_chars
                 ),
-                verdict: Verdict::KillProcess,
+                // Ordinary scripts use these characters too.
+                verdict: Verdict::AlertOnly,
                 pid: Some(ev.pid),
                 target_path: Some(ev.image_path.clone()),
                 remote_addr: None,

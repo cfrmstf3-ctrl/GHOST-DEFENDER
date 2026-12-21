@@ -113,13 +113,17 @@ impl SetupWizard {
                     .map_err(|e| e.to_string())
             }
             1 => Self::safe_write_exe(&base.join("ghost-defender.exe"), DAEMON_EXE)
-                .map(|_| "ghost-defender.exe (Cekirdek EDR Motoru) kuruldu."),
+                .map(|_| "ghost-defender.exe (Koruma Motoru) kuruldu."),
             2 => Self::safe_write_exe(&base.join("ghost-defender-gui.exe"), GUI_EXE)
                 .map(|_| "ghost-defender-gui.exe (Yerel Masaustu Arayuzu) kuruldu."),
             3 => {
                 let legal_dir = base.join("legal");
                 fs::create_dir_all(&legal_dir)
-                    .and_then(|_| fs::write(cfg_dir.join("ghost-defender.toml"), CFG_TOML))
+                    .and_then(|_| {
+                        // Keep the user's settings when updating.
+                        let cfg = cfg_dir.join("ghost-defender.toml");
+                        if cfg.exists() { Ok(()) } else { fs::write(cfg, CFG_TOML) }
+                    })
                     .and_then(|_| fs::write(cfg_dir.join("rules.json"), RULES_JSON))
                     .and_then(|_| fs::write(base.join("logo.ico"), LOGO_ICO))
                     .and_then(|_| fs::write(legal_dir.join("EULA_LISANS_SOZLESMESI.txt"), EULA_DOC))
@@ -228,7 +232,7 @@ impl eframe::App for SetupWizard {
                     }
                     ui.add_space(14.0);
                     ui.label(RichText::new("GHOST DEFENDER").strong().size(16.0).color(Color32::WHITE));
-                    ui.label(RichText::new("v0.2.0 Enterprise").size(12.0).color(BLUE));
+                    ui.label(RichText::new("v1.1.0 Enterprise").size(12.0).color(BLUE));
                 });
 
                 ui.add_space(26.0);
@@ -368,7 +372,7 @@ impl eframe::App for SetupWizard {
                     ui.add_space(12.0);
                     ui.label(
                         RichText::new(
-                            "Bu sihirbaz, GHOST DEFENDER v0.2.0 kurumsal siber guvenlik kalkanini bilgisayariniza kuracaktir.",
+                            "Bu sihirbaz, GHOST DEFENDER v1.1.0 kurumsal siber guvenlik kalkanini bilgisayariniza kuracaktir.",
                         )
                         .size(13.0)
                         .color(TEXT),
@@ -383,10 +387,10 @@ impl eframe::App for SetupWizard {
                             ui.label(RichText::new("Kurulacak Bilesenler:").strong().color(BLUE));
                             ui.add_space(6.0);
                             for item in [
-                                "• 4-Katmanli Zero-Copy Tespit Motoru & Offline ML",
-                                "• RAM & Rootkit Polis Devriyesi + InfoStealer/LSASS Kalkani",
-                                "• Ransomware Canary Tuzaklari & Otomatik Dosya Rollback",
-                                "• DNS DGA + JA3/JA4 Sifreli TLS Ag Kalkani",
+                                "• Dosya Tarayici + Kurulu Antivirusun Imza Veritabani",
+                                "• RAM Devriyesi + Tarayici Sifreleri Icin Erisim Uyarisi",
+                                "• Fidye Yazilimi Algilama & Onayinizla Dosya Geri Yukleme",
+                                "• Bilinen Zararli IP Baglantilari Icin Uyari ve Engelleme",
                                 "• 100% Yerel Rust Masaustu Kontrol Merkezi (Sifir Web)",
                             ] {
                                 ui.label(RichText::new(item).size(12.5).color(TEXT));
@@ -501,7 +505,7 @@ impl eframe::App for SetupWizard {
                     ui.add_space(12.0);
                     ui.label(
                         RichText::new(format!(
-                            "GHOST DEFENDER v0.2.0 basariyla '{}' dizinine kuruldu.",
+                            "GHOST DEFENDER v1.1.0 basariyla '{}' dizinine kuruldu.",
                             self.install_path
                         ))
                         .size(13.0)

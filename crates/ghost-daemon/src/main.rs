@@ -2,17 +2,19 @@ mod api;
 
 use anyhow::{anyhow, Result};
 use clap::{Parser, Subcommand};
-use ghost_common::{EventPayload, GhostConfig, RuleSet, SecurityEvent, ThreatAlert, Verdict};
+use ghost_common::{EventPayload, GhostConfig, RuleSet, SecurityEvent, Severity, ThreatAlert, Verdict};
 use ghost_engine::{
     detect_live_c2_alerts, threat_intel_stats, AntiRansomwareShield, BehavioralEngine,
-    CredentialShield, FirmwareByovdGuard, ForensicsStore, KillChainCorrelator, NetworkIntelEngine,
-    PatternRuleSet, PersistenceGuard, QuarantineVault, RamPatrolSquad, SafetyGuard, SigmaEngine,
-    SignedUpdater, StaticScanner,
+    analyze_script, os_security, read_pending_plan, submit_decision, CredentialShield, FirmwareByovdGuard, ForensicsStore, KillChainCorrelator, NetworkIntelEngine,
+    PatternRuleSet, PersistenceGuard, QuarantineVault, RamPatrolSquad, RollbackDecision, SafetyGuard, ScriptLang, SigmaEngine,
+    SignedUpdater, StaticScanner, WriterTracker,
 };
 use ghost_platform::{create_backend, ipc, monitor, PlatformBackend};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tracing::{error, info, warn};
 use uuid::Uuid;
@@ -55,6 +57,11 @@ enum Commands {
     Quarantine {
         #[command(subcommand)]
         action: QuarantineAction,
+    },
+    /// Show, approve or dismiss a file restore that is waiting for a decision
+    Rollback {
+        #[command(subcommand)]
+        action: RollbackAction,
     },
     /// Emergency host network isolation (C2 containment)
     Isolate {
@@ -117,6 +124,16 @@ enum QuarantineAction {
     Purge { id: Uuid },
 }
 
+#[derive(Subcommand, Clone, Copy)]
+enum RollbackAction {
+    /// List the damaged files
+    Show,
+    /// Restore the listed files and end the suspected program
+    Restore,
+    /// Keep the current files and let the program continue
+    Dismiss,
+}
+
 #[derive(Subcommand)]
 enum UpdateAction {
     /// Generate a new Ed25519 signing keypair
@@ -150,6 +167,127 @@ fn load_rules(path: &Path) -> RuleSet {
     RuleSet::default()
 }
 
+/// True when the same finding was already handled in the last ten minutes, so repeated
+/// sweeps do not flood the log.
+fn is_repeat(alert: &ThreatAlert) -> bool {
+    static SEEN: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+    let key = format!("{}|{:?}|{:?}|{:?}", alert.rule_id, alert.pid, alert.target_path, alert.remote_addr);
+    let mut seen = SEEN.get_or_init(Default::default).lock().unwrap();
+    seen.retain(|_, t| t.elapsed() < Duration::from_secs(600));
+    seen.insert(key, Instant::now()).is_some()
+}
+
+/// Scans files once they have been quiet for a moment, off the event loop so that a large
+/// download cannot delay ransomware detection.
+fn spawn_scan_worker(
+    scanner: StaticScanner,
+    alerts: mpsc::Sender<ThreatAlert>,
+) -> std::sync::mpsc::Sender<(PathBuf, Option<u32>)> {
+    let (tx, rx) = std::sync::mpsc::channel::<(PathBuf, Option<u32>)>();
+    std::thread::spawn(move || {
+        let mut waiting: HashMap<PathBuf, (Instant, Option<u32>)> = HashMap::new();
+        loop {
+            match rx.recv_timeout(Duration::from_millis(300)) {
+                Ok((path, pid)) => {
+                    let e = waiting.entry(path).or_insert((Instant::now(), None));
+                    *e = (Instant::now(), pid.or(e.1));
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+            }
+            let ready: Vec<PathBuf> = waiting
+                .iter()
+                .filter(|(_, (t, pid))| pid.is_some() || t.elapsed() > Duration::from_millis(1200))
+                .map(|(p, _)| p.clone())
+                .collect();
+            for path in ready {
+                let pid = waiting.remove(&path).and_then(|(_, pid)| pid);
+                if !path.is_file() {
+                    continue;
+                }
+                if let Ok(report) = scanner.scan_file(&path) {
+                    for mut alert in report.alerts {
+                        alert.pid = pid;
+                        if alerts.blocking_send(alert).is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    });
+    tx
+}
+
+/// Watches password stores and PowerShell script blocks.
+fn spawn_watchers(alerts: mpsc::Sender<ThreatAlert>) {
+    let cred_alerts = alerts.clone();
+    std::thread::spawn(move || {
+        let mut files = CredentialShield::protected_files();
+        let mut listed = Instant::now();
+        loop {
+            if listed.elapsed() > Duration::from_secs(300) {
+                files = CredentialShield::protected_files();
+                listed = Instant::now();
+            }
+            for a in CredentialShield::sweep(&files) {
+                if cred_alerts.blocking_send(a).is_err() {
+                    return;
+                }
+            }
+            std::thread::sleep(Duration::from_secs(2));
+        }
+    });
+    std::thread::spawn(move || {
+        let mut last = os_security::powershell_script_blocks(None).first().map_or(0, |b| b.record_id);
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            for block in os_security::powershell_script_blocks(Some(last)) {
+                last = last.max(block.record_id);
+                let analysis = analyze_script(ScriptLang::PowerShell, &block.text.to_ascii_lowercase(), block.text.as_bytes());
+                let detected = os_security::antivirus_scan("powershell-script-block", block.text.as_bytes())
+                    == os_security::AvVerdict::Malware;
+                if !detected && analysis.score < 80 {
+                    continue;
+                }
+                let reasons: Vec<String> = analysis.indicators.iter().map(|i| i.description.to_string()).collect();
+                let alert = ThreatAlert {
+                    id: Uuid::new_v4(),
+                    timestamp: chrono::Utc::now(),
+                    severity: if detected { Severity::Critical } else { Severity::High },
+                    rule_id: "GHOST-PS-SCRIPTBLOCK".to_string(),
+                    title: "Suspicious PowerShell Code Ran".to_string(),
+                    description: format!(
+                        "PID {} ran PowerShell code scored {}/100{}: {}",
+                        block.pid,
+                        analysis.score,
+                        if detected { " (malware according to the antivirus)" } else { "" },
+                        reasons.join("; ")
+                    ),
+                    // The code has already run and the antivirus blocks what it recognises.
+                    verdict: Verdict::AlertOnly,
+                    pid: Some(block.pid),
+                    target_path: Some(format!("PowerShell script block {}", block.record_id)),
+                    remote_addr: None,
+                    mitre_tactic: Some("TA0002 - Execution (T1059.001)".to_string()),
+                };
+                if alerts.blocking_send(alert).is_err() {
+                    return;
+                }
+            }
+        }
+    });
+}
+
+/// Programs installed by Windows or an administrator are not scanned on every start.
+fn is_user_writable_program(image: &str) -> bool {
+    let l = image.to_ascii_lowercase();
+    image.contains(['\\', '/'])
+        && ![r"c:\windows\", r"c:\program files\", r"c:\program files (x86)\", "/usr/", "/bin/", "/sbin/", "/lib"]
+            .iter()
+            .any(|p| l.starts_with(p))
+}
+
 fn enforce_alert(
     alert: &ThreatAlert,
     enforce: bool,
@@ -158,6 +296,9 @@ fn enforce_alert(
     vault: &QuarantineVault,
     forensics: &ForensicsStore,
 ) {
+    if is_repeat(alert) {
+        return;
+    }
     let (effective_verdict, safety_note) = safety.evaluate_safe_verdict(alert);
 
     if effective_verdict == Verdict::Allow {
@@ -209,6 +350,13 @@ fn enforce_alert(
                 if let Some(target) = &alert.target_path {
                     let path = Path::new(target);
                     if path.exists() && path.is_file() {
+                        // A running program cannot be moved, so end it first.
+                        if let Some(pid) = alert.pid.filter(|p| *p > 0) {
+                            if !SafetyGuard::is_never_kill_process(Some(pid), Some(target)) {
+                                let _ = backend.kill_process(pid);
+                                std::thread::sleep(Duration::from_millis(200));
+                            }
+                        }
                         match vault.quarantine_file(path, &alert.title) {
                             Ok(entry) => {
                                 info!("AES-256-GCM Quarantined '{}' as {}", target, entry.id);
@@ -221,7 +369,7 @@ fn enforce_alert(
             }
             Verdict::Block => {
                 if let Some(remote) = &alert.remote_addr {
-                    let ip = remote.split(':').next().unwrap_or(remote);
+                    let ip = remote.rsplit_once(':').map_or(remote.as_str(), |(ip, _)| ip).trim_matches(['[', ']']);
                     match backend.block_remote_ip(ip) {
                         Ok(_) => {
                             info!("Blocked C2 IP {}", ip);
@@ -268,7 +416,7 @@ async fn main() -> Result<()> {
             println!("Auth IPC Pipe   : {}", ipc::default_ipc_endpoint());
             println!("Enforce Mode    : {}", config.enforce_mode);
             println!("Scanner Threads : {} (Zero-Copy mmap + Script De-obfuscator + Smart Cache)", config.max_scanner_threads);
-            println!("Detection Layers: Bloom+SHA256 | YARA+Base64/UTF16 | goblin PE/ELF+Overlay | Local ML | Sigma | KillChain");
+            println!("Detection Layers: Installed antivirus (AMSI) | SHA256 | YARA-lite | Script/document analysis | PE heuristics | Sigma");
             println!("Signature Rules : {}", rules.signature_rules.len());
             println!("EDR Rules       : {}", rules.behavioral_rules.len());
             println!("Sigma Rules     : {}", sigma.rule_count());
@@ -333,6 +481,10 @@ async fn main() -> Result<()> {
         }
 
         Commands::Protect => {
+            // Two instances would each back up and restore the same files.
+            if let Err(e) = std::net::TcpListener::bind("127.0.0.1:7878") {
+                return Err(anyhow!("Ghost Defender protection is already running ({})", e));
+            }
             let ks = backend.kernel_status();
             info!(
                 "Starting GHOST DEFENDER on {} | Kernel: {} (connected={})",
@@ -351,7 +503,7 @@ async fn main() -> Result<()> {
             let mut killchain = KillChainCorrelator::new();
             let mut ransom_shield = AntiRansomwareShield::new(
                 config.anti_ransomware.clone(),
-                config.rollback_cache_dir.clone(),
+                std::path::absolute(&config.rollback_cache_dir)?,
             );
 
             // Auto-augment watched directories with real user drop zones (Downloads/Desktop/Documents)
@@ -432,8 +584,8 @@ async fn main() -> Result<()> {
                     },
                 },
                 ipc::IpcRequest::TriggerRollback => ipc::IpcResponse {
-                    ok: true,
-                    message: "rollback trigger acknowledged".to_string(),
+                    ok: false,
+                    message: "restoring needs the user's approval in the app or with `ghost-defender rollback restore`".to_string(),
                     peer_authenticated: true,
                 },
             }));
@@ -540,8 +692,56 @@ async fn main() -> Result<()> {
 
             info!("All 6 live detection engines (4-Layer Static, Behavioral EDR, Sigma, KillChain, Live C2 Blocker, RAM/BYOVD Patrol) ACTIVE. Press Ctrl+C to stop.");
 
+            let (alert_tx, mut alert_rx) = mpsc::channel::<ThreatAlert>(1024);
+            let scan_queue = spawn_scan_worker(scanner, alert_tx.clone());
+            spawn_watchers(alert_tx);
+            let mut writers = WriterTracker::new();
+            let mut second = tokio::time::interval(Duration::from_secs(1));
+            let mut plan_stale = false;
+            let mut ticks = 0u64;
+
             loop {
                 tokio::select! {
+                    Some(alert) = alert_rx.recv() => {
+                        enforce_alert(&alert, config.enforce_mode, &safety, backend.as_ref(), &vault, &forensics);
+                    }
+                    _ = second.tick() => {
+                        ticks += 1;
+                        writers.sample();
+                        if let Some((plan, decision)) = ransom_shield.take_decision() {
+                            let suspect = plan.suspect_pid.zip(plan.suspect_name.clone())
+                                .filter(|(pid, name)| plan.suspect_suspended && writers.is_running_as(*pid, name));
+                            match decision {
+                                RollbackDecision::Restore => {
+                                    if let Some((pid, name)) = suspect {
+                                        match backend.kill_process(pid) {
+                                            Ok(()) => warn!("Ended {} (PID {})", name, pid),
+                                            Err(e) => error!("Could not end PID {}: {}", pid, e),
+                                        }
+                                    }
+                                    let r = ransom_shield.restore_files(&plan.files);
+                                    warn!("User approved restore: {} restored, {} failed. Replaced versions: {:?}",
+                                        r.restored_files.len(), r.failed_files.len(), r.previous_versions);
+                                }
+                                RollbackDecision::Dismiss => {
+                                    if let Some((pid, _)) = suspect {
+                                        if let Err(e) = backend.resume_process(pid) {
+                                            error!("Could not resume PID {}: {}", pid, e);
+                                        }
+                                    }
+                                    ransom_shield.accept_changes(&plan.files);
+                                    info!("User dismissed the ransomware alarm. Files were left as they are.");
+                                }
+                            }
+                            plan_stale = false;
+                        } else if plan_stale && ticks % 2 == 0 {
+                            plan_stale = false;
+                            let _ = ransom_shield.request_rollback("", None, false);
+                        }
+                        if ticks % 30 == 0 {
+                            ransom_shield.refresh_backups();
+                        }
+                    }
                     _ = tokio::signal::ctrl_c() => {
                         info!("Shutdown signal received. Stopping Ghost Defender...");
                         break;
@@ -561,37 +761,55 @@ async fn main() -> Result<()> {
                         }
 
                         // 2. File events -> InfoStealer Credential Shield + Anti-Ransomware Rollback + 4-Layer Scanner
+                        if let EventPayload::Process(ref pev) = event.payload {
+                            if is_user_writable_program(&pev.image_path) {
+                                let _ = scan_queue.send((PathBuf::from(&pev.image_path), Some(pev.pid)));
+                            }
+                        }
                         if let EventPayload::File(ref fev) = event.payload {
-                            if let Some(cred_alert) = CredentialShield::inspect_credential_access(
-                                fev.pid,
-                                &fev.process_name,
-                                &fev.path,
-                            ) {
-                                enforce_alert(&cred_alert, config.enforce_mode, &safety, backend.as_ref(), &vault, &forensics);
-                                if let Some(incident) = killchain.ingest(&cred_alert) {
-                                    let esc = KillChainCorrelator::escalate_alert(&incident);
-                                    enforce_alert(&esc, config.enforce_mode, &safety, backend.as_ref(), &vault, &forensics);
-                                }
-                            }
-
-                            if let Some(alert) = ransom_shield.inspect_file_event(fev) {
-                                enforce_alert(&alert, config.enforce_mode, &safety, backend.as_ref(), &vault, &forensics);
-                                if config.anti_ransomware.rollback_enabled && !safety.is_dry_run() {
-                                    let rb = ransom_shield.execute_rollback();
-                                    warn!(
-                                        "Ransomware Rollback executed: {} file(s) restored, {} failed.",
-                                        rb.restored_files.len(),
-                                        rb.failed_files.len()
-                                    );
-                                }
-                            }
-                            let p = Path::new(&fev.path);
-                            if p.exists() && p.is_file() && !ransom_shield.is_honeypot(p) {
-                                if let Ok(report) = scanner.scan_file(p) {
-                                    for alert in &report.alerts {
-                                        enforce_alert(alert, config.enforce_mode, &safety, backend.as_ref(), &vault, &forensics);
+                            if let Some(mut alert) = ransom_shield.inspect_file_event(fev) {
+                                let is_attack = alert.verdict == Verdict::KillProcess;
+                                alert.verdict = Verdict::AlertOnly;
+                                let first = read_pending_plan(ransom_shield.rollback_dir()).is_none();
+                                if is_attack && !first {
+                                    // Already reported: just add the newly damaged files.
+                                    plan_stale = true;
+                                    continue;
+                                } else if is_attack && !safety.is_dry_run() {
+                                    let mut evidence = ransom_shield.recent_evidence();
+                                    if evidence.is_empty() {
+                                        evidence.push(PathBuf::from(&fev.path));
+                                    }
+                                    let confirmed = matches!(alert.rule_id.as_str(), "GHOST-RANSOM-ENCRYPTED" | "GHOST-RANSOM-ZERODAY-EXT");
+                                    let suspect = writers.suspect(&evidence);
+                                    let mut suspended = false;
+                                    if let Some((pid, name)) = &suspect {
+                                        alert.pid = Some(*pid);
+                                        alert.description.push_str(&format!(" Suspected program: '{}' (PID {}).", name, pid));
+                                        if confirmed && config.enforce_mode && !SafetyGuard::is_never_kill_process(Some(*pid), Some(name)) {
+                                            match backend.suspend_process(*pid) {
+                                                Ok(()) => {
+                                                    suspended = true;
+                                                    warn!("Paused '{}' (PID {}) until the user decides", name, pid);
+                                                }
+                                                Err(e) => error!("Could not pause PID {}: {}", pid, e),
+                                            }
+                                        }
+                                    }
+                                    // A single odd file name without any damage is only an alert.
+                                    if confirmed || !ransom_shield.damaged_files().is_empty() {
+                                        match ransom_shield.request_rollback(&alert.description, suspect, suspended) {
+                                            Ok(p) => warn!("{} damaged file(s) can be restored. Waiting for the user's decision.", p.files.len()),
+                                            Err(e) => error!("Could not publish the restore request: {}", e),
+                                        }
+                                        plan_stale = true;
                                     }
                                 }
+                                enforce_alert(&alert, config.enforce_mode, &safety, backend.as_ref(), &vault, &forensics);
+                            }
+                            let p = Path::new(&fev.path);
+                            if !ransom_shield.is_honeypot(p) {
+                                let _ = scan_queue.send((p.to_path_buf(), None));
                             }
                         }
                     }
@@ -627,6 +845,28 @@ async fn main() -> Result<()> {
                 println!("Permanently purged quarantine entry {}", id);
             }
         },
+
+        Commands::Rollback { action } => {
+            let dir = &config.rollback_cache_dir;
+            let Some(plan) = read_pending_plan(dir) else {
+                println!("No restore is waiting for a decision.");
+                return Ok(());
+            };
+            match action {
+                RollbackAction::Show => {
+                    println!("{}", plan.reason);
+                    if let (Some(pid), Some(name)) = (plan.suspect_pid, &plan.suspect_name) {
+                        println!("Suspected program: {} (PID {}, paused={})", name, pid, plan.suspect_suspended);
+                    }
+                    println!("Damaged files with a backup: {}", plan.files.len());
+                    for f in &plan.files {
+                        println!("  {}", f.display());
+                    }
+                }
+                RollbackAction::Restore => submit_decision(dir, RollbackDecision::Restore)?,
+                RollbackAction::Dismiss => submit_decision(dir, RollbackDecision::Dismiss)?,
+            }
+        }
 
         Commands::Isolate { enable } => {
             backend.set_host_isolation(enable)?;

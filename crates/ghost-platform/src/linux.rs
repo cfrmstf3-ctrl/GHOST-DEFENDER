@@ -68,6 +68,13 @@ impl PlatformBackend for LinuxBackend {
         Ok(())
     }
 
+    fn resume_process(&self, pid: u32) -> Result<()> {
+        if unsafe { libc::kill(pid as libc::pid_t, libc::SIGCONT) } != 0 {
+            return Err(anyhow!("SIGCONT failed for PID {} ({})", pid, std::io::Error::last_os_error()));
+        }
+        Ok(())
+    }
+
     fn suspend_process(&self, pid: u32) -> Result<()> {
         let ret = unsafe { libc::kill(pid as libc::pid_t, libc::SIGSTOP) };
         if ret != 0 {

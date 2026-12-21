@@ -143,9 +143,8 @@ impl SafetyGuard {
         }
         if let Some(path) = target_path {
             let lower = path.to_ascii_lowercase();
-            if NEVER_KILL_PROCESSES
-                .iter()
-                .any(|proc_name| lower.ends_with(proc_name))
+            let file = lower.rsplit(['\\', '/']).next().unwrap_or(&lower);
+            if NEVER_KILL_PROCESSES.contains(&file)
             {
                 return true;
             }

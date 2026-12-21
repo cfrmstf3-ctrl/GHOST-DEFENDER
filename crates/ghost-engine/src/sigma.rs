@@ -47,7 +47,8 @@ impl SigmaEngine {
                 mitre_tags: vec!["attack.command_and_control".to_string(), "attack.t1105".to_string()],
                 selection: vec![
                     ("image".to_string(), vec!["certutil.exe".to_string()]),
-                    ("cmdline".to_string(), vec!["-urlcache".to_string(), "-split".to_string(), "http".to_string()]),
+                    ("cmdline".to_string(), vec!["-urlcache".to_string(), "/urlcache".to_string()]),
+                    ("cmdline".to_string(), vec!["http".to_string()]),
                 ],
             },
             SigmaRule {
@@ -69,7 +70,8 @@ impl SigmaEngine {
                 mitre_tags: vec!["attack.credential_access".to_string(), "attack.t1003.001".to_string()],
                 selection: vec![
                     ("image".to_string(), vec!["rundll32.exe".to_string()]),
-                    ("cmdline".to_string(), vec!["comsvcs".to_string(), "minidump".to_string()]),
+                    ("cmdline".to_string(), vec!["comsvcs".to_string()]),
+                    ("cmdline".to_string(), vec!["minidump".to_string(), "#24".to_string()]),
                 ],
             },
             SigmaRule {
@@ -90,7 +92,9 @@ impl SigmaEngine {
                 description: "PowerShell attempted to disable real-time monitoring or add broad exclusions.".to_string(),
                 mitre_tags: vec!["attack.defense_evasion".to_string(), "attack.t1562.001".to_string()],
                 selection: vec![
-                    ("cmdline".to_string(), vec!["set-mppreference".to_string(), "disablerealtimemonitoring".to_string(), "add-mppreference".to_string()]),
+                    ("cmdline".to_string(), vec!["set-mppreference".to_string(), "add-mppreference".to_string()]),
+                    ("cmdline".to_string(), vec!["disablerealtimemonitoring".to_string(), "exclusionpath".to_string(), "exclusionprocess".to_string(), "exclusionextension".to_string()]),
+                    ("image".to_string(), vec!["powershell".to_string(), "pwsh".to_string(), "cmd.exe".to_string()]),
                 ],
             },
             SigmaRule {
@@ -101,7 +105,8 @@ impl SigmaEngine {
                 mitre_tags: vec!["attack.command_and_control".to_string(), "attack.t1197".to_string()],
                 selection: vec![
                     ("image".to_string(), vec!["bitsadmin".to_string()]),
-                    ("cmdline".to_string(), vec!["/transfer".to_string(), "http://".to_string(), "https://".to_string()]),
+                    ("cmdline".to_string(), vec!["/transfer".to_string(), "/addfile".to_string()]),
+                    ("cmdline".to_string(), vec!["http://".to_string(), "https://".to_string()]),
                 ],
             },
             SigmaRule {
@@ -112,7 +117,8 @@ impl SigmaEngine {
                 mitre_tags: vec!["attack.defense_evasion".to_string(), "attack.t1218.010".to_string()],
                 selection: vec![
                     ("image".to_string(), vec!["regsvr32".to_string()]),
-                    ("cmdline".to_string(), vec!["scrobj.dll".to_string(), "/i:http".to_string()]),
+                    ("cmdline".to_string(), vec!["scrobj.dll".to_string()]),
+                    ("cmdline".to_string(), vec!["/i:http".to_string()]),
                 ],
             },
             SigmaRule {
@@ -135,6 +141,7 @@ impl SigmaEngine {
                 mitre_tags: vec!["attack.impact".to_string(), "attack.t1490".to_string()],
                 selection: vec![
                     ("cmdline".to_string(), vec!["delete shadows".to_string(), "shadowcopy delete".to_string(), "recoveryenabled no".to_string(), "wbadmin delete catalog".to_string()]),
+                    ("image".to_string(), vec!["vssadmin".to_string(), "wmic".to_string(), "wbadmin".to_string(), "bcdedit".to_string(), "powershell".to_string(), "pwsh".to_string(), "cmd.exe".to_string()]),
                 ],
             },
             SigmaRule {
@@ -145,7 +152,7 @@ impl SigmaEngine {
                 mitre_tags: vec!["attack.credential_access".to_string(), "attack.t1003.001".to_string()],
                 selection: vec![
                     ("cmdline".to_string(), vec!["lsass".to_string()]),
-                    ("cmdline".to_string(), vec!["-ma".to_string(), "procdump".to_string()]),
+                    ("cmdline".to_string(), vec!["procdump".to_string()]),
                 ],
             },
             SigmaRule {
@@ -156,6 +163,7 @@ impl SigmaEngine {
                 mitre_tags: vec!["attack.credential_access".to_string(), "attack.t1003.002".to_string()],
                 selection: vec![
                     ("cmdline".to_string(), vec!["save hklm\\sam".to_string(), "save hklm\\system".to_string(), "save hklocal_machine\\sam".to_string()]),
+                    ("image".to_string(), vec!["reg.exe".to_string(), "cmd.exe".to_string(), "powershell".to_string(), "pwsh".to_string()]),
                 ],
             },
             SigmaRule {
@@ -178,8 +186,8 @@ impl SigmaEngine {
                 mitre_tags: vec!["attack.execution".to_string(), "attack.t1059.001".to_string()],
                 selection: vec![
                     ("image".to_string(), vec!["powershell".to_string(), "pwsh".to_string()]),
-                    ("cmdline".to_string(), vec!["-w hidden".to_string(), "-windowstyle hidden".to_string(), "-nop".to_string()]),
-                    ("cmdline".to_string(), vec!["-enc".to_string(), "-encodedcommand".to_string(), "frombase64string".to_string()]),
+                    ("cmdline".to_string(), vec!["-w hidden".to_string(), "-windowstyle hidden".to_string()]),
+                    ("cmdline".to_string(), vec!["-enc ".to_string(), "-encodedcommand ".to_string(), "frombase64string".to_string()]),
                 ],
             },
             SigmaRule {
@@ -234,7 +242,7 @@ impl SigmaEngine {
                 description: "Process launched with cryptocurrency mining stratum pool arguments.".to_string(),
                 mitre_tags: vec!["attack.impact".to_string(), "attack.t1496".to_string()],
                 selection: vec![
-                    ("cmdline".to_string(), vec!["stratum+tcp://".to_string(), "stratum+ssl://".to_string(), "xmrig".to_string()]),
+                    ("cmdline".to_string(), vec!["stratum+tcp://".to_string(), "stratum+ssl://".to_string()]),
                 ],
             },
         ]
@@ -286,7 +294,8 @@ impl SigmaEngine {
                         "{} | PID={} Image='{}' Cmd='{}'",
                         rule.description, proc_ev.pid, proc_ev.image_path, proc_ev.command_line
                     ),
-                    verdict: if severity >= Severity::High {
+                    // Administrators use some of these tools too, so only critical rules act.
+                    verdict: if severity >= Severity::Critical {
                         Verdict::KillProcess
                     } else {
                         Verdict::AlertOnly

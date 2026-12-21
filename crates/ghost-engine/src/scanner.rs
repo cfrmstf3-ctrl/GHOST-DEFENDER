@@ -119,6 +119,8 @@ pub struct StaticScanner {
     /// Canonical paths of GHOST DEFENDER's own binaries. They legitimately embed every
     /// detection indicator, so scanning them would always self-flag.
     self_binaries: Arc<HashSet<PathBuf>>,
+    /// Ask the installed antivirus as well. Disabled only in tests.
+    use_antivirus: bool,
 }
 
 /// Canonical path of the running executable plus sibling `ghost-defender*` binaries in its directory.
@@ -131,7 +133,7 @@ fn own_binaries() -> Arc<HashSet<PathBuf>> {
                 if let Ok(rd) = std::fs::read_dir(dir) {
                     for e in rd.flatten() {
                         let name = e.file_name().to_string_lossy().to_ascii_lowercase();
-                        if name.starts_with("ghost-defender") || name.starts_with("ghostdefender") {
+                        if name.starts_with("ghost-defender") || name.starts_with("ghostdefender") || name.starts_with("uninstall-ghost") {
                             if let Ok(p) = e.path().canonicalize() {
                                 set.insert(p);
                             }
@@ -146,7 +148,41 @@ fn own_binaries() -> Arc<HashSet<PathBuf>> {
     .clone()
 }
 
+/// SHA-256 of our own installed binaries, so an identical copy elsewhere (such as the setup
+/// file on the Desktop) is recognised by content and not by name.
+fn own_hashes() -> &'static HashSet<String> {
+    static HASHES: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
+    HASHES.get_or_init(|| {
+        own_binaries()
+            .iter()
+            .filter_map(|p| std::fs::read(p).ok())
+            .map(|d| hex::encode(Sha256::digest(d)))
+            .collect()
+    })
+}
+
+/// What a file is, for deciding how much a text match inside it means.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FileClass {
+    Executable,
+    Script,
+    Other,
+}
+
+/// Findings that justify quarantine on their own.
+fn is_conclusive(rule_id: &str) -> bool {
+    matches!(
+        rule_id,
+        "GHOST-HASH-001" | "GHOST-AV-DETECTED" | "GHOST-SPOOF-RLO" | "GHOST-SPOOF-DOUBLE-EXT" | "GHOST-SPOOF-MAGIC"
+    )
+}
+
 impl StaticScanner {
+    pub fn without_antivirus(mut self) -> Self {
+        self.use_antivirus = false;
+        self
+    }
+
     pub fn new(
         rules: RuleSet,
         entropy_threshold: f64,
@@ -181,6 +217,7 @@ impl StaticScanner {
             quarantine_score_threshold,
             pattern_rules: PatternRuleSet::shared_builtin(),
             self_binaries: own_binaries(),
+            use_antivirus: true,
         }
     }
 
@@ -265,6 +302,21 @@ impl StaticScanner {
 
         // Compute SHA-256
         let sha256 = hex::encode(Sha256::digest(data));
+        if own_hashes().contains(&sha256) {
+            self.cache.record(path, &metadata, true, 0);
+            return Ok(ScanReport {
+                path: path_str,
+                sha256,
+                size_bytes,
+                entropy: 0.0,
+                binary_format: BinaryFormat::Unknown,
+                ml_probability: 0.0,
+                composite_risk_score: 0,
+                cached_hit: false,
+                alerts: Vec::new(),
+            });
+        }
+        let is_executable = data.starts_with(b"MZ") || data.starts_with(b"\x7fELF");
         let mut alerts = Vec::new();
         let mut risk_score: u32 = 0;
 
@@ -363,6 +415,38 @@ impl StaticScanner {
             });
         }
 
+        // LAYER 1A+: verdict of the installed antivirus (full signature database, offline)
+        use crate::os_security::{antivirus_scan, defender_scan_file, has_trusted_signature, AvVerdict};
+        let mut av = AvVerdict::Unavailable;
+        if self.use_antivirus {
+            av = antivirus_scan(&path_str, data);
+            let worth_a_file_scan = is_executable
+                || data.starts_with(b"PK\x03\x04")
+                || path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| SCRIPT_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+            if av == AvVerdict::Unavailable
+                && worth_a_file_scan
+                && !self.is_trusted_fast_path(&path_str)
+                && !(is_executable && has_trusted_signature(path))
+            {
+                av = defender_scan_file(path);
+            }
+        }
+        if av == AvVerdict::Malware {
+            risk_score = 100;
+            alerts.push(file_alert(
+                Severity::Critical,
+                "GHOST-AV-DETECTED",
+                "Malware Confirmed by Installed Antivirus".to_string(),
+                format!("The antivirus on this computer identified '{}' as malware.", path_str),
+                Verdict::Quarantine,
+                &path_str,
+                Some("TA0002 - Execution".to_string()),
+            ));
+        }
+
         // Inspect slice capped at 16 MiB for text/pattern scanning
         let inspect_slice = &data[..data.len().min(16 * 1024 * 1024)];
         let entropy = shannon_entropy(inspect_slice);
@@ -377,7 +461,10 @@ impl StaticScanner {
         let raw_lower_len = raw_lower.len();
         let extension = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase());
         let script_lang = ScriptLang::detect(extension.as_deref(), &raw_lower);
-        let (mut lower_text, embedded_b64_pe, deobf_triggered) = if is_script_ext || raw_lower.contains("frombase64string") || raw_lower.contains("-enc") {
+        let (mut lower_text, embedded_b64_pe, deobf_triggered) = if is_executable {
+            // A program is not a script: text that merely looks like Base64 inside it means nothing.
+            (raw_lower, false, false)
+        } else if is_script_ext || raw_lower.contains("frombase64string") || raw_lower.contains("-enc") {
             let (expanded, has_pe, was_obf) = deobfuscate_and_expand_script(&raw_lower, inspect_slice);
             (expanded, has_pe, was_obf)
         } else {
@@ -409,7 +496,7 @@ impl StaticScanner {
         }
 
         // LAYER 1C: Script behaviour heuristics + char-code / reversed / hex-escape de-obfuscation
-        if is_script_ext || script_lang != ScriptLang::Unknown {
+        if !is_executable && (is_script_ext || script_lang != ScriptLang::Unknown) {
             let analysis = analyze_script(script_lang, &lower_text, inspect_slice);
             if !analysis.decoded_layers.is_empty() {
                 lower_text.push('\n');
@@ -499,6 +586,7 @@ impl StaticScanner {
 
         // LAYER 1E: Weaponized document analysis (OOXML / OLE2 / RTF / PDF)
         let (_doc_kind, doc_findings) = analyze_document(data);
+        let doc_rule_ids: HashSet<String> = doc_findings.iter().map(|f| f.rule_id.to_string()).collect();
         for f in doc_findings {
             risk_score = risk_score.saturating_add(f.weight);
             let severity = match f.severity {
@@ -554,9 +642,9 @@ impl StaticScanner {
                     Severity::Medium
                 },
                 rule_id: "GHOST-ML-STATIC".to_string(),
-                title: "Local ML Static Anomaly Detected".to_string(),
+                title: "Suspicious Program Structure (heuristic)".to_string(),
                 description: format!(
-                    "ML malware score {:.1}% (composite risk {}/100): {}",
+                    "Heuristic score {:.1}% (composite risk {}/100): {}",
                     ml_verdict.probability * 100.0,
                     risk_score.min(100),
                     ml_verdict.top_reasons.join("; ")
@@ -591,6 +679,35 @@ impl StaticScanner {
                 remote_addr: None,
                 mitre_tactic: Some("TA0005 - Defense Evasion (T1027)".to_string()),
             });
+        }
+
+        // Text found inside a program shows what it mentions, not what it does. Signed programs
+        // are only reported on conclusive findings, unsigned ones are reported but not touched.
+        let class = if is_executable {
+            FileClass::Executable
+        } else if is_script_ext {
+            FileClass::Script
+        } else {
+            FileClass::Other
+        };
+        if class == FileClass::Executable
+            && alerts.iter().any(|a| !is_conclusive(&a.rule_id))
+            && crate::os_security::has_trusted_signature(path)
+        {
+            alerts.retain(|a| is_conclusive(&a.rule_id));
+            if alerts.is_empty() {
+                risk_score = 0;
+            }
+        }
+        for a in alerts.iter_mut().filter(|a| a.verdict == Verdict::Quarantine) {
+            let keep = is_conclusive(&a.rule_id)
+                || doc_rule_ids.contains(&a.rule_id)
+                // The EICAR standard limits a real test file to 128 bytes.
+                || (a.rule_id == "GHOST-SIG-EICAR" && size_bytes <= 128)
+                || (class == FileClass::Script && risk_score >= self.quarantine_score_threshold);
+            if !keep {
+                a.verdict = Verdict::AlertOnly;
+            }
         }
 
         let final_score = risk_score.min(100);

@@ -26,6 +26,8 @@ pub trait PlatformBackend: Send + Sync {
     fn kernel_status(&self) -> KernelStatus;
     fn kill_process(&self, pid: u32) -> Result<()>;
     fn suspend_process(&self, pid: u32) -> Result<()>;
+    /// Continues a process stopped by `suspend_process`.
+    fn resume_process(&self, pid: u32) -> Result<()>;
     /// Blocks an active C2 IP address at firewall/WFP/eBPF layer.
     fn block_remote_ip(&self, ip: &str) -> Result<()>;
     /// Enables or disables full host network isolation (emergency containment).

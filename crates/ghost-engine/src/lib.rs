@@ -11,6 +11,7 @@ pub mod killchain;
 pub mod live_net;
 pub mod ml;
 pub mod net_intel;
+pub mod os_security;
 pub mod patrol_24_7;
 pub mod persistence;
 pub mod privacy;
@@ -45,7 +46,10 @@ pub use persistence::{PersistenceEntry, PersistenceGuard};
 pub use privacy::PrivacySanitizer;
 pub use quarantine::{QuarantineEntry, QuarantineVault};
 pub use ram_patrol::{PatrolSweepReport, RamPatrolSquad};
-pub use ransomware::{AntiRansomwareShield, RollbackReport};
+pub use ransomware::{
+    read_pending_plan, submit_decision, AntiRansomwareShield, RollbackDecision, RollbackPlan,
+    RollbackReport, WriterTracker,
+};
 pub use safety::SafetyGuard;
 pub use scanner::{BinaryFormat, ScanReport, StaticScanner};
 pub use script_analyzer::{analyze_script, ScriptAnalysis, ScriptIndicator, ScriptLang};

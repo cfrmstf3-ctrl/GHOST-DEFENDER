@@ -8,7 +8,8 @@ use ghost_common::{
 use ghost_engine::{
     snapshot_live_connections, threat_intel_stats, AutonomousPatrol24x7, BackgroundScanManager,
     CredentialShield, FirmwareByovdGuard, ForensicsStore, LiveConnection, NetworkIntelEngine,
-    PersistenceGuard, QuarantineVault, SigmaEngine,
+    read_pending_plan, submit_decision, PersistenceGuard, QuarantineVault, RollbackDecision,
+    RollbackPlan, SigmaEngine,
 };
 use ghost_platform::{create_backend, PlatformBackend};
 use std::collections::VecDeque;
@@ -65,6 +66,9 @@ struct GhostApp {
     autostart_enabled: bool,
     daemon_child: Option<Child>,
     protection_active: bool,
+    rollback_plan: Option<RollbackPlan>,
+    rollback_checked: std::time::Instant,
+    rollback_answered: bool,
     radar_angle: f32,
     logo_texture: Option<egui::TextureHandle>,
 
@@ -111,6 +115,9 @@ impl GhostApp {
             autostart_enabled: check_windows_autostart(),
             daemon_child: None,
             protection_active: false,
+            rollback_plan: None,
+            rollback_checked: std::time::Instant::now(),
+            rollback_answered: false,
             radar_angle: 0.0,
             logo_texture,
             custom_scan_path: default_quick_scan_dir().to_string_lossy().into_owned(),
@@ -195,6 +202,72 @@ impl GhostApp {
         ctx.set_style(style);
     }
 
+    /// Asks before any file is restored. Protection never replaces files on its own.
+    fn render_rollback_request(&mut self, ctx: &egui::Context) {
+        let dir = self.config.rollback_cache_dir.clone();
+        if self.rollback_checked.elapsed() >= Duration::from_secs(1) {
+            self.rollback_checked = std::time::Instant::now();
+            let plan = read_pending_plan(&dir);
+            if plan.is_some() && self.rollback_plan.is_none() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                    egui::UserAttentionType::Critical,
+                ));
+            }
+            if plan.is_none() {
+                self.rollback_answered = false;
+            }
+            self.rollback_plan = plan;
+        }
+        let Some(plan) = self.rollback_plan.clone() else {
+            return;
+        };
+        let mut decision = None;
+        egui::Window::new("⚠ Fidye yazılımı şüphesi")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+            .default_width(560.0)
+            .show(ctx, |ui| {
+                ui.label(RichText::new(format!("{} dosya şifrelenmiş veya silinmiş görünüyor. Yedekleri var.", plan.files.len())).size(15.0).strong());
+                if let Some(name) = &plan.suspect_name {
+                    let state = if plan.suspect_suspended { "Sen karar verene kadar duraklatıldı." } else { "Duraklatılmadı." };
+                    ui.label(format!("Şüpheli program: {}\n{}", name, state));
+                } else {
+                    ui.label("Hangi programın yaptığı belirlenemedi.");
+                }
+                ui.add_space(6.0);
+                egui::ScrollArea::vertical().max_height(170.0).show(ui, |ui| {
+                    for f in &plan.files {
+                        ui.label(RichText::new(f.display().to_string()).monospace().size(11.0));
+                    }
+                });
+                ui.add_space(8.0);
+                if self.rollback_answered {
+                    ui.label(if self.protection_active {
+                        "Kararın uygulanıyor..."
+                    } else {
+                        "Kararının uygulanması için korumayı başlat."
+                    });
+                    return;
+                }
+                ui.label(RichText::new("Geri yüklersen dosyaların şu anki hâli de ayrı bir klasörde saklanır.").color(TEXT_MUTED));
+                ui.horizontal(|ui| {
+                    if ui.add(egui::Button::new(RichText::new("Dosyaları geri yükle").strong().color(Color32::WHITE)).fill(ACCENT_CRIMSON)).clicked() {
+                        decision = Some(RollbackDecision::Restore);
+                    }
+                    if ui.button("Değişiklikleri ben yaptım, dokunma").clicked() {
+                        decision = Some(RollbackDecision::Dismiss);
+                    }
+                });
+            });
+        if let Some(d) = decision {
+            match submit_decision(&dir, d) {
+                Ok(()) => self.rollback_answered = true,
+                Err(e) => self.status_banner = format!("Karar kaydedilemedi: {}", e),
+            }
+        }
+    }
+
     fn start_protection(&mut self) {
         if self.protection_active {
             return;
@@ -264,6 +337,11 @@ impl GhostApp {
 }
 
 impl eframe::App for GhostApp {
+    /// Without the window nobody can answer a restore request, so protection ends with it.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.stop_protection();
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let scan_snap = self.scan_mgr.snapshot();
         if self.protection_active || scan_snap.running {
@@ -274,6 +352,7 @@ impl eframe::App for GhostApp {
         }
 
         let snap = self.patrol_24_7.snapshot();
+        self.render_rollback_request(ctx);
 
         // Sidebar
         egui::SidePanel::left("ghost_sidebar")
@@ -1225,7 +1304,7 @@ impl GhostApp {
             );
             ui.checkbox(
                 &mut self.config.anti_ransomware.enabled,
-                RichText::new("Anti-Ransomware Canary Tuzakları & Otomatik Dosya Rollback"),
+                RichText::new("Fidye yazılımı koruması (dosyalar yalnız onayınla geri yüklenir)"),
             );
             if ui
                 .checkbox(

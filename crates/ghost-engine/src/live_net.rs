@@ -55,13 +55,21 @@ fn evaluate_endpoint_threat(
             Some(format!("Abuse.ch / Feodo / ET C2 IP ({})", remote_ip)),
         );
     }
-    if SUSPICIOUS_PORTS.contains(&remote_port) {
+    if SUSPICIOUS_PORTS.contains(&remote_port) && !is_local_address(remote_ip) {
         return (
             true,
             Some(format!("Known RAT / Reverse-Shell Port ({})", remote_port)),
         );
     }
     (false, None)
+}
+
+fn is_local_address(ip: &str) -> bool {
+    match ip.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(v)) => v.is_loopback() || v.is_private() || v.is_link_local() || v.is_unspecified(),
+        Ok(std::net::IpAddr::V6(v)) => v.is_loopback() || v.is_unspecified() || (v.segments()[0] & 0xfe00) == 0xfc00,
+        Err(_) => true,
+    }
 }
 
 /// Enumerates live TCP connections on Windows (`netstat -ano -p TCP`) or Linux (`ss -tunp`)
@@ -192,17 +200,19 @@ pub fn detect_live_c2_alerts(blocked_ips: &[String]) -> Vec<ThreatAlert> {
         let reason = conn
             .reason
             .unwrap_or_else(|| "Matched threat intelligence blocklist".to_string());
+        // A port number alone proves nothing, only a listed address is blocked.
+        let listed = !reason.contains("Port (");
         alerts.push(ThreatAlert {
             id: Uuid::new_v4(),
             timestamp: Utc::now(),
-            severity: Severity::Critical,
+            severity: if listed { Severity::Critical } else { Severity::Medium },
             rule_id: "GHOST-LIVENET-C2".to_string(),
             title: format!("Active C2 / Malicious Socket Detected ({})", conn.process_name),
             description: format!(
                 "Process '{}' (PID {}) holds {} socket to {} [{}] — {}.",
                 conn.process_name, conn.pid, conn.protocol, conn.remote_addr, conn.state, reason
             ),
-            verdict: Verdict::Block,
+            verdict: if listed { Verdict::Block } else { Verdict::AlertOnly },
             pid: if conn.pid > 0 { Some(conn.pid) } else { None },
             target_path: None,
             remote_addr: Some(conn.remote_addr),
